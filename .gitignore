@@ -1,0 +1,9 @@
+# Godot
+game/.godot/
+game/build/
+*.tmp
+# Node
+server/node_modules/
+# OS
+.DS_Store
+Thumbs.db
