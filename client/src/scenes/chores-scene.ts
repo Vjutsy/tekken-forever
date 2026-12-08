@@ -61,7 +61,7 @@ export class ChoresScene extends Phaser.Scene {
     const k = keys();
     this.touch = new TouchControls(this, cfg.touch && !cfg.demo);
     const cpu = [!!cfg.demo, !!cfg.demo || cfg.vsCpu];
-    this.bots = cpu.map((c, i) => (c ? new ChoreBot(i === 0 ? 5 : 7, cfg.seed + i) : null));
+    this.bots = cpu.map((c, i) => (c ? new ChoreBot(cfg.demo ? 7 + i * 2 : 12, cfg.seed + i) : null));
     this.inputs = [
       new LocalInput(0, k, cfg.vsCpu ? [0, 1, 2, 3] : [0], this.touch),
       new LocalInput(1, k, [1]),

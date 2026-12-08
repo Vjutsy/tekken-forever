@@ -22,7 +22,9 @@ export class ChoreBot {
       return 0;
     }
     const bits = this.action(c);
-    if (bits) this.wait = this.pace + this.rng.int(0, this.pace);
+    // Mashing is quicker than reading arrows or colors.
+    const pace = c instanceof Dishes ? Math.max(1, this.pace >> 1) : this.pace;
+    if (bits) this.wait = pace + this.rng.int(0, pace);
     return bits;
   }
 
