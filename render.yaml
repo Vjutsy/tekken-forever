@@ -1,5 +1,7 @@
-# Render blueprint for the lobby server (free plan). In Render: New → Blueprint → this repo.
-# Set ALLOWED_ORIGINS to where the game is hosted, e.g. https://<user>.github.io
+# Render blueprint: the game (static site) and the lobby server, both on free plans.
+# In Render: New → Blueprint → pick this repository → Apply. Nothing else to set:
+# the game is built with the lobby's address, and the lobby accepts any origin
+# (set ALLOWED_ORIGINS on the lobby to the game's URL to lock it down).
 services:
   - type: web
     name: weirdo-clash-lobby
@@ -12,5 +14,17 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: ALLOWED_ORIGINS
-        sync: false
+
+  - type: web
+    name: weirdo-clash
+    runtime: static
+    buildCommand: npm ci && VITE_SERVER_URL=wss://$LOBBY_HOST npm run build
+    staticPublishPath: client/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: LOBBY_HOST
+        fromService:
+          type: web
+          name: weirdo-clash-lobby
+          property: host
