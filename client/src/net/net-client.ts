@@ -9,7 +9,9 @@ export function serverUrl(): string {
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
   if (env) return env;
   const secure = location.protocol === 'https:';
-  return `${secure ? 'wss' : 'ws'}://${location.hostname || 'localhost'}:8080`;
+  // Dev (vite on :5173) talks to the lobby on :8080; in production the lobby serves the game itself.
+  if (location.port === '5173' || !location.host) return `ws://${location.hostname || 'localhost'}:8080`;
+  return `${secure ? 'wss' : 'ws'}://${location.host}`;
 }
 
 type Listener = (m: ServerMessage) => void;

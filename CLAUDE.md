@@ -68,7 +68,9 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
   rewind with saveState/loadState, max 10 frames ahead, re-sends unacked inputs. Pure logic, tested
   with a fake lossy network in `tests/rollback.test.ts`.
 - `src/net/net-client.ts` — one WebSocket to the lobby server. Server URL: `?server=wss://…`,
-  else `VITE_SERVER_URL` at build time, else same host :8080.
+  else `VITE_SERVER_URL` at build time, else the page's own host (dev on :5173 → :8080).
+- Hosting: `render.yaml` — one free Render web service builds the client and runs
+  `server/src/index.ts` with `STATIC_DIR=client/dist`, so the lobby also serves the game.
 - `src/net/peer-msg.ts` — client↔client messages, sent through the server's `relay`. Every
   game message carries `g` (the game seed) so late packets from an earlier game are dropped.
 - Online day: schedule actions are sent as `sch`; each player runs only their own chore and
@@ -95,5 +97,5 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 - [x] Lobby client screen (create / join by code), online day and fight over the server relay
 - [x] Rollback netcode (input delay 2 frames, predict, rewind with saveState/loadState)
 - [ ] WebRTC data channel (direct connection, server relay as fallback)
-- [ ] Client hosted on a free static host, server on a free tier
+- [ ] Hosted on Render's free tier (render.yaml ready; owner connects the repo in Render)
 - [ ] Real art (skeletal cutout animation), sounds, stage

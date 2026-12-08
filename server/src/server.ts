@@ -1,5 +1,7 @@
 // WebSocket lobby + signaling server. Message types live in shared/src/protocol.ts.
 import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, WebSocket } from 'ws';
 import { RoomRegistry } from './rooms.ts';
@@ -28,6 +30,39 @@ export interface ServerOptions {
   allowedOrigins?: string[];
   sweepMs?: number;
   registry?: RoomRegistry<Player>;
+  /** folder with the built game (client/dist) to serve over HTTP; none = lobby only */
+  staticDir?: string;
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon',
+  '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.woff2': 'font/woff2',
+};
+
+/** Serves a file from `root`, never outside it. Returns false if not found. */
+async function serveStatic(root: string, urlPath: string, res: http.ServerResponse): Promise<boolean> {
+  let path: string;
+  try {
+    path = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    return false;
+  }
+  if (path.endsWith('/')) path += 'index.html';
+  const file = normalize(join(root, path));
+  if (file !== root && !file.startsWith(root + sep)) return false;
+  try {
+    const body = await readFile(file);
+    const immutable = file.includes(`${sep}assets${sep}`);
+    res.writeHead(200, {
+      'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+      'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    res.end(body);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface RunningServer {
@@ -44,14 +79,17 @@ export function startServer({
   allowedOrigins = [],
   sweepMs = 30_000,
   registry = new RoomRegistry<Player>(),
+  staticDir,
 }: ServerOptions = {}): Promise<RunningServer> {
-  const server = http.createServer((req, res) => {
+  const root = staticDir ? resolve(staticDir) : null;
+  const server = http.createServer(async (req, res) => {
     if (req.url === '/health') {
       const body: HealthResponse = { ok: true, rooms: registry.rooms.size, protocol: PROTOCOL_VERSION };
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
       return;
     }
+    if (root && req.method === 'GET' && (await serveStatic(root, req.url ?? '/', res))) return;
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Weirdo Clash lobby. Connect with WebSocket.\n');
   });

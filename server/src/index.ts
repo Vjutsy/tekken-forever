@@ -6,6 +6,9 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
   .map((s) => s.trim())
   .filter(Boolean);
 
-const { port: actual } = await startServer({ port, allowedOrigins });
+// STATIC_DIR=../client/dist also serves the game itself, so one host runs everything.
+const staticDir = process.env.STATIC_DIR || undefined;
+const { port: actual } = await startServer({ port, allowedOrigins, staticDir });
+if (staticDir) console.log(`Serving the game from ${staticDir}`);
 console.log(`Weirdo Clash lobby listening on :${actual}` +
   (allowedOrigins.length ? ` (origins: ${allowedOrigins.join(', ')})` : ' (any origin)'));
