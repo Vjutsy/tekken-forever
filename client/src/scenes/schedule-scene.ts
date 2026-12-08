@@ -171,7 +171,8 @@ export class ScheduleScene extends Phaser.Scene {
       this.scene.start('chores', { ...this.cfg, slot: s.slot });
       return;
     }
-    this.draw(defs.map((d) => d.name));
+    const on = this.cfg.online;
+    this.draw(defs.map((d, i) => (on ? (i === on.me ? `Ви (${d.name})` : `Суперник (${d.name})`) : d.name)));
   }
 
   private draw(names: string[]): void {

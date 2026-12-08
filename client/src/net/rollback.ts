@@ -120,10 +120,16 @@ export class RollbackSession<S> {
    * for desync checks. Null while a correction is pending.
    */
   confirmedHash(hash: (s: S) => number): { f: number; c: number } | null {
-    if (this.dirty >= 0) return null;
     const f = this.confirmed + 1;
+    const c = this.hashAt(f, hash);
+    return c === null ? null : { f, c };
+  }
+
+  /** Hash of the state at the start of frame f, if f is confirmed and still kept. */
+  hashAt(f: number, hash: (s: S) => number): number | null {
+    if (this.dirty >= 0 || f > this.confirmed + 1) return null;
     const s = f === this.frame ? this.game.saveState() : this.states.get(f);
-    return s === undefined ? null : { f, c: hash(s) };
+    return s === undefined ? null : hash(s);
   }
 
   /** Applies a pending rollback now (normally done at the start of advance()). */
@@ -173,7 +179,8 @@ export class RollbackSession<S> {
 
   /** Drops states and inputs nobody can roll back to anymore. */
   private prune(): void {
-    const keepFrom = Math.min(this.remoteNext, this.frame) - 1;
+    // Keep a second of confirmed history for desync checks.
+    const keepFrom = Math.min(this.remoteNext, this.frame) - 1 - 60;
     for (const f of this.states.keys()) if (f < keepFrom) this.states.delete(f);
   }
 }

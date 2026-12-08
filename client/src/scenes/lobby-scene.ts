@@ -2,7 +2,7 @@
 // sides say hello (who they play) and the host starts the day or the fight.
 import Phaser from 'phaser';
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode, type ServerMessage } from '../../../shared/src/protocol.ts';
-import { getDef } from '../sim/fighter-defs.ts';
+import { ORDER, getDef } from '../sim/fighter-defs.ts';
 import { keys } from '../input/keyboard.ts';
 import { net } from '../net/net-client.ts';
 import type { PeerMsg } from '../net/peer-msg.ts';
@@ -59,9 +59,13 @@ export class LobbyScene extends Phaser.Scene {
       this.add.text(W / 2, y, '', { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: 'bold', align: 'center' })
         .setOrigin(0.5);
     this.title = t(70, 56, '#ffe066').setText('Гра онлайн').setStroke('#2a0b4a', 10);
-    this.add.text(W / 2, 128, `Ви граєте за: ${getDef(this.cfg.char).name}`, {
-      fontFamily: FONT, fontSize: '22px', color: '#d8c8ff',
-    }).setOrigin(0.5);
+    const pick = button(this, W / 2, 140, 420, 50, '', () => {
+      if (this.mode !== 'choose' && this.mode !== 'enter') return;
+      this.cfg.char = ORDER[(ORDER.indexOf(this.cfg.char as (typeof ORDER)[number]) + 1) % ORDER.length];
+      pick.setLabel(pickLabel());
+    }, { size: 22, fill: 0x2c1450 });
+    const pickLabel = () => `Ви граєте за: ${getDef(this.cfg.char).name}  (змінити)`;
+    pick.setLabel(pickLabel());
     this.codeTxt = t(260, 96, '#ffffff').setStroke('#2a0b4a', 12);
     this.status = t(360, 26, '#d8c8ff');
 

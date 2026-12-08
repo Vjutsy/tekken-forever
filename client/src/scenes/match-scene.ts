@@ -38,6 +38,7 @@ export interface MatchConfig {
 
 /** Above this many frames ahead of the peer, we slow down a little (time sync). */
 const SYNC_LEAD = 4;
+const SUM_EVERY = 30;
 
 const STEP_MS = 1000 / 60;
 
@@ -72,7 +73,7 @@ export class MatchScene extends Phaser.Scene {
     this.session = null;
     this.tick = 0;
     this.peerGone = false;
-    this.lastSum = -1;
+    this.lastSum = 0;
     this.sums = [new Map(), new Map()];
     this.desyncs = 0;
     this.syncedChecks = 0;
@@ -189,13 +190,13 @@ export class MatchScene extends Phaser.Scene {
       const p = s.advance(this.inputs[0].read());
       if (p) net().toPeer({ k: 'in', g: this.cfg.seed ?? 0, p });
       if (s.frame === before) return; // stalled: waiting for the peer
-      if (this.tick % 60 === 0) {
-        const h = s.confirmedHash(hashState);
-        if (h && h.f > this.lastSum) {
-          this.lastSum = h.f;
-          net().toPeer({ k: 'sum', g: this.cfg.seed ?? 0, f: h.f, c: h.c });
-          this.checkSum(h.f, h.c, 0);
-        }
+      // Both sides hash the same frames (every half second) and compare.
+      const f = this.lastSum + SUM_EVERY;
+      const c = s.hashAt(f, hashState);
+      if (c !== null) {
+        this.lastSum = f;
+        net().toPeer({ k: 'sum', g: this.cfg.seed ?? 0, f, c });
+        this.checkSum(f, c, 0);
       }
     } else {
       const b0 = this.inputs[0].read();

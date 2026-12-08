@@ -62,6 +62,21 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 
 `MatchSim(c1, c2, { rage, slot, first })` takes all of it. `?demo=1&day=1` runs the day with CPUs.
 
+## Online
+
+- `src/net/rollback.ts` — `RollbackSession`: input delay 2, prediction (repeat last input),
+  rewind with saveState/loadState, max 10 frames ahead, re-sends unacked inputs. Pure logic, tested
+  with a fake lossy network in `tests/rollback.test.ts`.
+- `src/net/net-client.ts` — one WebSocket to the lobby server. Server URL: `?server=wss://…`,
+  else `VITE_SERVER_URL` at build time, else same host :8080.
+- `src/net/peer-msg.ts` — client↔client messages, sent through the server's `relay`. Every
+  game message carries `g` (the game seed) so late packets from an earlier game are dropped.
+- Online day: schedule actions are sent as `sch`; each player runs only their own chore and
+  sends progress + final time (`chore`); the fight runs on rollback and both sides compare
+  state hashes every 30 frames (`sum`) to detect desyncs.
+- `node client/tools/online-e2e.ts fight|day` (after `npm run build`) starts the server and two
+  headless browsers, plays online and fails on any desync.
+
 ## Conventions
 
 - Small PRs, each with tests for new sim behavior. Run `npm test` and `npm run typecheck` before pushing.
@@ -77,7 +92,8 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 - [x] Lobby server with room codes + signaling relay
 - [x] Port from Godot to Phaser 4 + TypeScript (history: the Godot version is in git before this)
 - [x] The day: schedule haggling with hour buffs, chore mini-games, rage meter, head start
-- [ ] Lobby client screen (create / join by code) + WebRTC data channel
-- [ ] Rollback netcode (input delay 1–2 frames, predict, rewind with saveState/loadState)
+- [x] Lobby client screen (create / join by code), online day and fight over the server relay
+- [x] Rollback netcode (input delay 2 frames, predict, rewind with saveState/loadState)
+- [ ] WebRTC data channel (direct connection, server relay as fallback)
 - [ ] Client hosted on a free static host, server on a free tier
 - [ ] Real art (skeletal cutout animation), sounds, stage
