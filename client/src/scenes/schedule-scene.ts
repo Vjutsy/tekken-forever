@@ -12,6 +12,7 @@ import { buffEffects, buffSign } from '../view/buff-text.ts';
 import { button } from './button.ts';
 import { EdgeInput } from './edge-input.ts';
 import { P_COLORS, P_CSS, type DayConfig } from './flow.ts';
+import { net } from '../net/net-client.ts';
 
 const CARD_W = 146;
 const CARD_H = 330;
@@ -49,6 +50,16 @@ export class ScheduleScene extends Phaser.Scene {
     return !!this.cfg.demo || (who === 1 && this.cfg.vsCpu);
   }
 
+  /** Online: the other player's turns come over the network. */
+  private isRemote(who: number): boolean {
+    return !!this.cfg.online && who !== this.cfg.online.me;
+  }
+
+  /** Can this device act for `who` right now? */
+  private isLocal(who: number): boolean {
+    return !this.isCpu(who) && !this.isRemote(who);
+  }
+
   create(): void {
     const k = keys();
     const defs = [getDef(this.cfg.c1), getDef(this.cfg.c2)];
@@ -76,7 +87,7 @@ export class ScheduleScene extends Phaser.Scene {
       }
       const zone = this.add.zone(x + CARD_W / 2, Y0 + CARD_H / 2, CARD_W, CARD_H).setInteractive({ useHandCursor: true });
       zone.on('pointerup', () => {
-        if (!this.isCpu(this.s.turn)) this.cursor[this.s.turn] = k2;
+        if (this.isLocal(this.s.turn)) this.cursor[this.s.turn] = k2;
       });
     }
 
@@ -85,28 +96,52 @@ export class ScheduleScene extends Phaser.Scene {
     this.btnA = button(this, 640 - 190, 650, 340, 70, '', () => this.act(L), { size: 22 });
     this.btnB = button(this, 640 + 190, 650, 340, 70, '', () => this.act(H), { size: 22 });
 
+    const solo = this.cfg.vsCpu || !!this.cfg.online;
     this.ins = [
-      new EdgeInput(new LocalInput(0, k, this.cfg.vsCpu ? [0, 1, 2, 3] : [0])),
+      new EdgeInput(new LocalInput(0, k, solo ? [0, 1, 2, 3] : [0])),
       new EdgeInput(new LocalInput(1, k, [1])),
     ];
     const off = k.onPress((code) => {
-      if (code === 'Escape') this.scene.start('menu');
+      if (code === 'Escape') this.leave();
     });
-    this.events.once('shutdown', off);
+    const offs = [off];
+    if (this.cfg.online) {
+      const n = net();
+      offs.push(n.onPeer((m) => {
+        if (m.k !== 'sch' || m.g !== this.cfg.seed) return false;
+        const who = 1 - this.cfg.online!.me;
+        if (m.a === 'p') this.s.propose(who, m.slot);
+        else if (m.a === 'a') this.s.accept(who);
+        else this.s.counter(who, m.slot);
+        return true;
+      }));
+      offs.push(n.on((m) => {
+        if (m.t === 'peer_left') this.status.setText('Суперник вийшов з гри');
+      }));
+    }
+    this.events.once('shutdown', () => offs.forEach((f) => f()));
+  }
+
+  private leave(): void {
+    if (this.cfg.online) net().close();
+    this.scene.start('menu');
   }
 
   /** The player whose turn it is pressed L (propose / counter) or H (accept). */
   private act(btn: number): void {
     const s = this.s;
     const who = s.turn;
-    if (s.done || this.isCpu(who)) return;
+    if (s.done || !this.isLocal(who)) return;
+    const slot = this.cursor[who];
+    let a: 'p' | 'a' | 'c' | null = null;
     if (!s.open) {
-      if (btn === L) s.propose(who, this.cursor[who]);
+      if (btn === L && s.propose(who, slot)) a = 'p';
     } else if (btn === H) {
-      s.accept(who);
-    } else if (this.cursor[who] !== s.open.slot) {
-      s.counter(who, this.cursor[who]);
+      if (s.accept(who)) a = 'a';
+    } else if (slot !== s.open.slot && s.counter(who, slot)) {
+      a = 'c';
     }
+    if (a && this.cfg.online) net().toPeer({ k: 'sch', g: this.cfg.seed, a, slot });
   }
 
   override update(): void {
@@ -120,10 +155,12 @@ export class ScheduleScene extends Phaser.Scene {
           this.cpuT = CPU_DELAY;
         }
         this.ins.forEach((i) => i.poll());
+      } else if (this.isRemote(who)) {
+        this.ins.forEach((i) => i.poll());
       } else {
         for (let i = 0; i < 2; i++) {
           const p = this.ins[i].poll();
-          if (i !== who && !(this.cfg.vsCpu && i === 0)) continue;
+          if (i !== who && !((this.cfg.vsCpu || this.cfg.online) && i === 0)) continue;
           if (p & LEFT) this.cursor[who] = (this.cursor[who] + SLOTS - 1) % SLOTS;
           if (p & RIGHT) this.cursor[who] = (this.cursor[who] + 1) % SLOTS;
           if (p & L) this.act(L);
@@ -150,7 +187,7 @@ export class ScheduleScene extends Phaser.Scene {
       const day = k >= 2 && k <= 6;
       g.fillStyle(day ? 0xffd84a : 0x3a4bd0, 0.5).fillRect(x + 8, Y0 + 50, CARD_W - 16, 4);
       if (open) g.lineStyle(4, P_COLORS[s.open!.who], 1).strokeRoundedRect(x, Y0, CARD_W, CARD_H, 14);
-      if (!s.done && !this.isCpu(who) && this.cursor[who] === k) {
+      if (!s.done && this.isLocal(who) && this.cursor[who] === k) {
         g.lineStyle(5, 0xffe066, 1).strokeRoundedRect(x - 4, Y0 - 4, CARD_W + 8, CARD_H + 8, 16);
       }
     }
@@ -168,16 +205,16 @@ export class ScheduleScene extends Phaser.Scene {
       return;
     }
     this.status.setColor(P_CSS[who]);
-    const cpu = this.isCpu(who);
+    const cpu = !this.isLocal(who);
     if (!s.open) {
       this.status.setText(cpu ? `${name} думає, яку годину запропонувати…` : `${name}: запропонуй годину`);
-      this.sub.setText(cpu ? '' : who === 0 ? 'A / D — вибір, J — запропонувати (або торкнись картки)' : '← / → — вибір, «,» — запропонувати');
+      this.sub.setText(cpu ? '' : who === 0 || this.cfg.online ? 'A / D — вибір, J — запропонувати (або торкнись картки)' : '← / → — вибір, «,» — запропонувати');
       this.btnA.setLabel(`Запропонувати ${slotLabel(this.cursor[who])}`);
       this.btnB.container.setVisible(false);
     } else {
       const o = slotLabel(s.open.slot);
       this.status.setText(cpu ? `${name} думає над ${o}…` : `${name}: ${names[s.open.who]} пропонує ${o}. Згоден?`);
-      this.sub.setText(cpu ? '' : who === 0 ? 'K — прийняти, J — запропонувати іншу' : '«.» — прийняти, «,» — запропонувати іншу');
+      this.sub.setText(cpu ? '' : who === 0 || this.cfg.online ? 'K — прийняти, J — запропонувати іншу' : '«.» — прийняти, «,» — запропонувати іншу');
       this.btnA.setLabel(this.cursor[who] === s.open.slot ? 'Вибери іншу годину' : `Ні, краще ${slotLabel(this.cursor[who])}`);
       this.btnB.setLabel(`Прийняти ${o}`);
       this.btnB.container.setVisible(!cpu);

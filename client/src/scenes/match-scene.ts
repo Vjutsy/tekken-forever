@@ -10,7 +10,11 @@ import { FighterView } from '../view/fighter-view.ts';
 import { StageView } from '../view/stage-view.ts';
 import { Hud } from '../view/hud.ts';
 import { button } from './button.ts';
-import type { DayConfig } from './flow.ts';
+import { nextSeed, startOnline, type DayConfig, type Online } from './flow.ts';
+import { RollbackSession } from '../net/rollback.ts';
+import { net } from '../net/net-client.ts';
+import { hashState, type SimState } from '../sim/match-sim.ts';
+import { FONT } from '../view/theme.ts';
 
 export interface MatchConfig {
   c1: string;
@@ -28,7 +32,12 @@ export interface MatchConfig {
   seed?: number;
   /** came through the whole day (schedule → chores); rematch starts a new day */
   day?: boolean;
+  /** online game: which player this device is */
+  online?: Online;
 }
+
+/** Above this many frames ahead of the peer, we slow down a little (time sync). */
+const SYNC_LEAD = 4;
 
 const STEP_MS = 1000 / 60;
 
@@ -43,6 +52,14 @@ export class MatchScene extends Phaser.Scene {
   private endPanel!: Phaser.GameObjects.Container;
   private acc = 0;
   private paused = false;
+  private session: RollbackSession<SimState> | null = null;
+  private tick = 0;
+  private netMsg!: Phaser.GameObjects.Text;
+  private peerGone = false;
+  private lastSum = -1;
+  private sums = [new Map<number, number>(), new Map<number, number>()];
+  private desyncs = 0;
+  private syncedChecks = 0;
 
   constructor() {
     super('match');
@@ -52,6 +69,13 @@ export class MatchScene extends Phaser.Scene {
     this.cfg = cfg;
     this.acc = 0;
     this.paused = false;
+    this.session = null;
+    this.tick = 0;
+    this.peerGone = false;
+    this.lastSum = -1;
+    this.sums = [new Map(), new Map()];
+    this.desyncs = 0;
+    this.syncedChecks = 0;
   }
 
   create(): void {
@@ -63,10 +87,44 @@ export class MatchScene extends Phaser.Scene {
     this.touch = new TouchControls(this, touch);
 
     const k = keys();
+    const W0 = this.scale.width;
     const seed = demo ? 7 : (Date.now() & 0x7fffffff);
     const p1: InputSource = demo ? new CpuAI(sim, 0, seed + 1) : new LocalInput(0, k, vsCpu ? [0, 1, 2, 3] : [0], this.touch);
     const p2: InputSource = vsCpu || demo ? new CpuAI(sim, 1, seed) : new LocalInput(1, k, [1]);
     this.inputs = [p1, p2];
+
+    const online = this.cfg.online;
+    this.netMsg = this.add.text(W0 / 2, 180, '', {
+      fontFamily: FONT, fontSize: '22px', color: '#ffe066', fontStyle: 'bold', align: 'center',
+    }).setOrigin(0.5).setDepth(150).setStroke('#140826', 6);
+    if (online) {
+      // This device plays one side with any keys / pad / touch; the other side comes over the network.
+      this.inputs = [new LocalInput(0, k, [0, 1, 2, 3], this.touch), p2];
+      this.session = new RollbackSession(sim, online.me, { delay: 2, maxPrediction: 10 });
+      const n = net();
+      const offPeer = n.onPeer((m) => {
+        if (m.k === 'in') {
+          if (m.g === this.cfg.seed) this.session?.receive(m.p);
+          return true;
+        }
+        if (m.k === 'sum') {
+          if (m.g === this.cfg.seed) this.checkSum(m.f, m.c, 1);
+          return true;
+        }
+        if (m.k === 'start') {
+          startOnline(this, m.c1, m.c2, m.seed, m.day, this.cfg.touch, online.me);
+          return true;
+        }
+        return false;
+      });
+      const offNet = n.on((m) => {
+        if (m.t === 'peer_left') this.peerGone = true;
+      });
+      this.events.once('shutdown', () => {
+        offPeer();
+        offNet();
+      });
+    }
 
     const W = this.scale.width;
     button(this, W / 2, 122, 110, 48, 'Меню', () => this.toMenu(), { size: 22 }).container.setDepth(150);
@@ -96,11 +154,21 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private toMenu(): void {
+    if (this.cfg.online) net().close();
     this.scene.start('menu');
   }
 
   private rematch(): void {
     const { c1, c2, vsCpu, touch, demo, day } = this.cfg;
+    const online = this.cfg.online;
+    if (online) {
+      // The host starts the next game for both.
+      if (online.me !== 0 || this.peerGone) return;
+      const seed = nextSeed(this.cfg.seed ?? 1);
+      net().toPeer({ k: 'start', c1, c2, seed, day: !!day });
+      startOnline(this, c1, c2, seed, !!day, touch, 0);
+      return;
+    }
     if (day) {
       const next: DayConfig = { c1, c2, vsCpu, touch, demo, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
       this.scene.start('schedule', next);
@@ -111,9 +179,29 @@ export class MatchScene extends Phaser.Scene {
 
   /** Advances exactly one sim frame. */
   stepOnce(): void {
-    const b0 = this.inputs[0].read();
-    const b1 = this.inputs[1].read();
-    this.sim.step(b0, b1);
+    if (this.session) {
+      const s = this.session;
+      this.tick += 1;
+      if (this.peerGone) return;
+      // Time sync: if we run ahead of the peer, skip every third tick.
+      if (s.lead > s.delay + SYNC_LEAD && this.tick % 3 === 0) return;
+      const before = s.frame;
+      const p = s.advance(this.inputs[0].read());
+      if (p) net().toPeer({ k: 'in', g: this.cfg.seed ?? 0, p });
+      if (s.frame === before) return; // stalled: waiting for the peer
+      if (this.tick % 60 === 0) {
+        const h = s.confirmedHash(hashState);
+        if (h && h.f > this.lastSum) {
+          this.lastSum = h.f;
+          net().toPeer({ k: 'sum', g: this.cfg.seed ?? 0, f: h.f, c: h.c });
+          this.checkSum(h.f, h.c, 0);
+        }
+      }
+    } else {
+      const b0 = this.inputs[0].read();
+      const b1 = this.inputs[1].read();
+      this.sim.step(b0, b1);
+    }
     for (const e of this.sim.events) {
       this.hud.addEvent(e);
       this.stage.addEvent(e);
@@ -139,7 +227,35 @@ export class MatchScene extends Phaser.Scene {
     for (const f of this.fighters) f.update();
     this.hud.draw();
     this.touch.draw();
-    this.endPanel.setVisible(this.sim.phase === P.MATCH_END);
+    this.endPanel.setVisible(this.sim.phase === P.MATCH_END || this.peerGone);
+    const s = this.session;
+    if (s) {
+      const host = this.cfg.online?.me === 0;
+      this.netMsg.setText(
+        this.peerGone ? 'Суперник вийшов з гри'
+          : this.desyncs > 0 ? 'Розсинхрон! Повідомте розробникам'
+          : s.stalled ? 'Чекаю на суперника…'
+          : this.sim.phase === P.MATCH_END && !host ? 'Новий бій запускає господар кімнати' : '',
+      );
+    }
+  }
+
+  /** Desync check: compares our and the peer's hash of the same confirmed frame. */
+  private checkSum(f: number, c: number, from: number): void {
+    const other = this.sums[1 - from].get(f);
+    if (other !== undefined) {
+      if (other !== c) this.desyncs += 1;
+      else this.syncedChecks += 1;
+      this.sums[1 - from].delete(f);
+    } else {
+      this.sums[from].set(f, c);
+    }
+  }
+
+  /** For tools and debugging. */
+  get netStats() {
+    const s = this.session;
+    return s && { frame: s.frame, rollbacks: s.rollbacks, maxRollback: s.maxRollback, desyncs: this.desyncs, checks: this.syncedChecks };
   }
 
   /** For tools and debugging. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MatchSim, type SimState } from '../src/sim/match-sim.ts';
+import { MatchSim, hashState, type SimState } from '../src/sim/match-sim.ts';
 import { RollbackSession, type InputPacket } from '../src/net/rollback.ts';
 import { lcgInputs } from './helpers.ts';
 import { Rng } from '../src/sim/rng.ts';
@@ -71,6 +71,15 @@ describe('rollback netcode', () => {
       expect(ses[0].rollbacks + ses[1].rollbacks).toBeGreaterThan(0);
       expect(Math.max(ses[0].maxRollback, ses[1].maxRollback)).toBeLessThanOrEqual(ses[0].maxPrediction + 1);
     }
+  });
+
+  it('confirmed hashes agree on both sides', () => {
+    const { ses } = playOnline(300, 3, 2, 0, 5);
+    // after the flush everything up to frame 300 is confirmed on both sides
+    const a = ses[0].confirmedHash(hashState);
+    const b = ses[1].confirmedHash(hashState);
+    expect(a).not.toBeNull();
+    expect(a).toEqual(b);
   });
 
   it('stalls instead of running too far ahead of a silent peer', () => {

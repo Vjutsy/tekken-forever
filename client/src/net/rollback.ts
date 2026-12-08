@@ -115,6 +115,17 @@ export class RollbackSession<S> {
     return this.packet();
   }
 
+  /**
+   * Hash of the newest state that both sides know for sure (start of frame f),
+   * for desync checks. Null while a correction is pending.
+   */
+  confirmedHash(hash: (s: S) => number): { f: number; c: number } | null {
+    if (this.dirty >= 0) return null;
+    const f = this.confirmed + 1;
+    const s = f === this.frame ? this.game.saveState() : this.states.get(f);
+    return s === undefined ? null : { f, c: hash(s) };
+  }
+
   /** Applies a pending rollback now (normally done at the start of advance()). */
   flush(): void {
     this.rollbackIfNeeded();

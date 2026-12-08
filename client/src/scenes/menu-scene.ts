@@ -6,6 +6,7 @@ import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import type { MatchConfig } from './match-scene.ts';
 import type { DayConfig } from './flow.ts';
+import type { LobbyConfig } from './lobby-scene.ts';
 
 export class MenuScene extends Phaser.Scene {
   private picks = [0, 1];
@@ -43,22 +44,23 @@ export class MenuScene extends Phaser.Scene {
     };
     refresh();
 
-    button(this, W / 2, 370, 560, 70, "Проти комп'ютера  (1)", () => this.start(true), { size: 28 });
-    button(this, W / 2, 450, 560, 70, 'Вдвох на одному пристрої  (2)', () => this.start(false), { size: 28 });
-    const dayBtn = button(this, W / 2 - 145, 530, 270, 56, '', () => {
+    button(this, W / 2, 335, 560, 62, "Проти комп'ютера  (1)", () => this.start(true), { size: 27 });
+    button(this, W / 2, 407, 560, 62, 'Вдвох на одному пристрої  (2)', () => this.start(false), { size: 27 });
+    button(this, W / 2, 479, 560, 62, 'Онлайн: з різних пристроїв  (3)', () => this.online(), { size: 27, fill: 0x4a2a10 });
+    const dayBtn = button(this, W / 2 - 145, 560, 270, 56, '', () => {
       this.day = !this.day;
       dayLabel();
     }, { size: 19, fill: 0x2c1450 });
     const dayLabel = () => dayBtn.setLabel(this.day ? 'Повний день: розклад,\nсправи, бій' : 'Тільки бій');
     dayLabel();
-    const touchBtn = button(this, W / 2 + 145, 530, 270, 56, '', () => {
+    const touchBtn = button(this, W / 2 + 145, 560, 270, 56, '', () => {
       this.touch = !this.touch;
       touchLabel();
     }, { size: 19, fill: 0x2c1450 });
     const touchLabel = () => touchBtn.setLabel(`Сенсорні кнопки: ${this.touch ? 'так' : 'ні'}`);
     touchLabel();
 
-    this.add.text(W / 2, 650, [
+    this.add.text(W / 2, 668, [
       'Гравець 1: WASD, J — легкий, K — сильний   ·   Гравець 2: стрілки, «,» — легкий, «.» — сильний',
       'Геймпад: A/X — легкий, B/Y — сильний   ·   F1 — хітбокси   ·   Esc — меню',
       'Спецприйоми: ↓↘→ + удар, →↓↘ + удар, ↓↙← + удар   ·   Кидок: впритул → або ← + сильний',
@@ -67,11 +69,17 @@ export class MenuScene extends Phaser.Scene {
     const off = keys().onPress((code) => {
       if (code === 'Digit1' || code === 'Numpad1' || code === 'Enter') this.start(true);
       else if (code === 'Digit2') this.start(false);
+      else if (code === 'Digit3') this.online();
     });
     this.events.once('shutdown', off);
   }
 
   private cycle = (_i: number): void => {};
+
+  private online(room?: string): void {
+    const cfg: LobbyConfig = { char: ORDER[this.picks[0]], touch: this.touch, day: this.day, code: room };
+    this.scene.start('lobby', cfg);
+  }
 
   private start(vsCpu: boolean): void {
     const c1 = ORDER[this.picks[0]];

@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { getDef } from '../sim/fighter-defs.ts';
 import {
-  CHORE_INFO, CHORES_PER_MATCH, CHORE_LIMIT, ChoreRace, type ChoreTime, choresResult, pickChores,
+  CHORE_INFO, CHORES_PER_MATCH, CHORE_LIMIT, ChoreRace, RUSH_FRAMES, type ChoreTime, choresResult, pickChores,
   type ChoreId, type ChoresResult,
 } from '../sim/chores.ts';
 import { RAGE_BONUS, RAGE_MAX } from '../sim/match-sim.ts';
@@ -17,6 +17,7 @@ import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import { P_COLORS, P_CSS, fmtSeconds, type DayConfig } from './flow.ts';
 import type { MatchConfig } from './match-scene.ts';
+import { net } from '../net/net-client.ts';
 
 const STEP_MS = 1000 / 60;
 const INTRO = 110;
@@ -40,6 +41,13 @@ export class ChoresScene extends Phaser.Scene {
   private acc = 0;
   private summary: Phaser.GameObjects.GameObject[] = [];
   private result: ChoresResult | null = null;
+  // Online: only our own chore runs here; the peer's progress comes over the network.
+  private f = 0;
+  private deadline = CHORE_LIMIT;
+  private peerProg = 0;
+  private peerDone = false;
+  private peerFinal = new Map<number, ChoreTime>();
+  private sentFinal = false;
 
   constructor() {
     super('chores');
@@ -53,6 +61,11 @@ export class ChoresScene extends Phaser.Scene {
     this.acc = 0;
     this.summary = [];
     this.result = null;
+    this.peerFinal = new Map();
+  }
+
+  private get me(): number {
+    return this.cfg.online?.me ?? -1;
   }
 
   create(): void {
@@ -63,7 +76,7 @@ export class ChoresScene extends Phaser.Scene {
     const cpu = [!!cfg.demo, !!cfg.demo || cfg.vsCpu];
     this.bots = cpu.map((c, i) => (c ? new ChoreBot(cfg.demo ? 7 + i * 2 : 12, cfg.seed + i) : null));
     this.inputs = [
-      new LocalInput(0, k, cfg.vsCpu ? [0, 1, 2, 3] : [0], this.touch),
+      new LocalInput(0, k, cfg.vsCpu || cfg.online ? [0, 1, 2, 3] : [0], this.touch),
       new LocalInput(1, k, [1]),
     ];
     this.banner = this.add.text(640, 360, '', {
@@ -72,10 +85,32 @@ export class ChoresScene extends Phaser.Scene {
     this.add.text(640, 14, '', { fontFamily: FONT, fontSize: '22px', color: '#d8c8ff' }).setOrigin(0.5, 0)
       .setName('header');
     const off = k.onPress((code) => {
-      if (code === 'Escape') this.scene.start('menu');
+      if (code === 'Escape') {
+        if (cfg.online) net().close();
+        this.scene.start('menu');
+      }
       if ((code === 'Enter' || code === 'KeyJ' || code === 'Space') && this.phase === 'summary') this.toFight();
     });
-    this.events.once('shutdown', off);
+    const offs = [off];
+    if (cfg.online) {
+      const n = net();
+      offs.push(n.onPeer((m) => {
+        if (m.k !== 'chore' || m.g !== cfg.seed) return false;
+        if (m.i === this.idx) {
+          this.peerProg = m.prog;
+          if (m.done) this.peerDone = true;
+        }
+        if ('t' in m) this.peerFinal.set(m.i, m.t ?? null);
+        return true;
+      }));
+      offs.push(n.on((m) => {
+        if (m.t === 'peer_left') {
+          this.banner.setText('Суперник вийшов з гри').setVisible(true);
+          this.phase = 'summary';
+        }
+      }));
+    }
+    this.events.once('shutdown', () => offs.forEach((f) => f()));
     this.startChore();
   }
 
@@ -84,10 +119,15 @@ export class ChoresScene extends Phaser.Scene {
     const id = this.list[this.idx];
     this.race = new ChoreRace(id, this.cfg.seed * 31 + this.idx);
     const names = [getDef(this.cfg.c1).name, getDef(this.cfg.c2).name];
-    const hints = [
-      this.cfg.demo ? 'CPU' : this.cfg.touch ? 'стік, Л, С' : 'WASD, J, K',
-      this.cfg.demo || this.cfg.vsCpu ? 'CPU' : 'стрілки, «,» «.»',
-    ];
+    const mine = this.cfg.touch ? 'стік, Л, С' : 'WASD, J, K';
+    const hints = this.cfg.online
+      ? [0, 1].map((i) => (i === this.me ? mine : 'онлайн'))
+      : [this.cfg.demo ? 'CPU' : mine, this.cfg.demo || this.cfg.vsCpu ? 'CPU' : 'стрілки, «,» «.»'];
+    this.f = 0;
+    this.deadline = CHORE_LIMIT;
+    this.peerProg = 0;
+    this.peerDone = false;
+    this.sentFinal = false;
     this.views = [0, 1].map((i) => new ChoreView(this, 20 + i * 630, 50, 610, 470, P_COLORS[i], names[i], hints[i]));
     this.phase = 'intro';
     this.t = INTRO;
@@ -102,6 +142,10 @@ export class ChoresScene extends Phaser.Scene {
         if (--this.t <= 0) this.phase = 'play';
         break;
       case 'play': {
+        if (this.cfg.online) {
+          this.playOnline();
+          break;
+        }
         const b = [0, 1].map((i) => this.bots[i]?.read(this.race.c[i]) ?? this.inputs[i].read());
         this.race.step(b[0], b[1]);
         if (this.race.over) {
@@ -119,8 +163,37 @@ export class ChoresScene extends Phaser.Scene {
         }
         break;
       case 'summary':
-        if (this.cfg.demo && ++this.t > 240) this.toFight();
+        if ((this.cfg.demo && ++this.t > 240) || (this.cfg.online && this.result && ++this.t > 480)) this.toFight();
         break;
+    }
+  }
+
+  /** One frame of our own chore in an online game. */
+  private playOnline(): void {
+    const me = this.me;
+    const mine = this.race.c[me];
+    const n = net();
+    const g = this.cfg.seed;
+    this.f += 1;
+    const input = this.inputs[0].read();
+    if (!mine.over && this.f < this.deadline) mine.step(input);
+    if ((mine.done || this.peerDone) && this.deadline === CHORE_LIMIT) {
+      this.deadline = Math.min(CHORE_LIMIT, this.f + RUSH_FRAMES);
+    }
+    const over = mine.over || this.f >= this.deadline;
+    if (!this.sentFinal && (this.f % 6 === 0 || mine.done)) {
+      n.toPeer({ k: 'chore', g, i: this.idx, prog: mine.progress(), done: mine.done });
+    }
+    if (over && !this.sentFinal) {
+      this.sentFinal = true;
+      n.toPeer({ k: 'chore', g, i: this.idx, prog: mine.progress(), done: mine.done, t: mine.done ? mine.frames : null });
+    }
+    if (this.sentFinal && this.peerFinal.has(this.idx)) {
+      const mineT: ChoreTime = mine.done ? mine.frames : null;
+      const theirs = this.peerFinal.get(this.idx) ?? null;
+      this.times.push(me === 0 ? [mineT, theirs] : [theirs, mineT]);
+      this.phase = 'outro';
+      this.t = OUTRO;
     }
   }
 
@@ -135,10 +208,19 @@ export class ChoresScene extends Phaser.Scene {
       return;
     }
     const r = this.race;
-    const rush = r.deadline < CHORE_LIMIT ? r.deadline - r.frame : -1;
-    for (let i = 0; i < 2; i++) {
-      const c = r.c[i];
-      this.views[i].draw(c, c.over ? -1 : this.phase === 'outro' && !c.done ? 0 : rush, r.frame);
+    if (this.cfg.online) {
+      const me = this.me;
+      const c = r.c[me];
+      const rush = this.deadline < CHORE_LIMIT ? Math.max(0, this.deadline - this.f) : -1;
+      this.views[me].draw(c, c.over ? -1 : this.sentFinal && !c.done ? 0 : rush, this.f);
+      const final = this.peerFinal.get(this.idx);
+      this.views[1 - me].drawGhost(this.list[this.idx], this.peerProg, this.peerDone, final, this.sentFinal);
+    } else {
+      const rush = r.deadline < CHORE_LIMIT ? r.deadline - r.frame : -1;
+      for (let i = 0; i < 2; i++) {
+        const c = r.c[i];
+        this.views[i].draw(c, c.over ? -1 : this.phase === 'outro' && !c.done ? 0 : rush, r.frame);
+      }
     }
     const info = CHORE_INFO[this.list[this.idx]];
     if (this.phase === 'intro') {
@@ -194,9 +276,9 @@ export class ChoresScene extends Phaser.Scene {
 
   private toFight(): void {
     if (!this.result) return;
-    const { c1, c2, vsCpu, touch, demo, seed, slot } = this.cfg;
+    const { c1, c2, vsCpu, touch, demo, seed, slot, online } = this.cfg;
     const cfg: MatchConfig = {
-      c1, c2, vsCpu, touch, demo, seed, slot, rage: this.result.rage, first: this.result.first, day: true,
+      c1, c2, vsCpu, touch, demo, seed, slot, rage: this.result.rage, first: this.result.first, day: true, online,
     };
     this.scene.start('match', cfg);
   }

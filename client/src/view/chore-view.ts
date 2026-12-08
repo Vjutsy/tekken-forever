@@ -1,7 +1,7 @@
 // Draws one player's chore inside a panel. Placeholder vector art, view only.
 import Phaser from 'phaser';
 import {
-  Bed, CHORE_INFO, type Chore, Dishes, Plants, Socks, Trash, Vacuum,
+  Bed, CHORE_INFO, type Chore, type ChoreId, type ChoreTime, Dishes, Plants, Socks, Trash, Vacuum,
 } from '../sim/chores.ts';
 import { DOWN, H, L, LEFT, RIGHT, UP } from '../sim/input-bits.ts';
 import { FONT } from './theme.ts';
@@ -61,6 +61,30 @@ export class ChoreView {
     else if (c.penalty > 0) this.big.setText('ОЙ!');
     else if (rushLeft > 0) this.big.setText(`Швидше! ${Math.ceil(rushLeft / 60)}`);
     else this.big.setText('');
+  }
+
+  /** The other player's panel in an online game: only progress is known. */
+  drawGhost(id: ChoreId, prog: number, done: boolean, final: ChoreTime | undefined, iAmDone: boolean): void {
+    const g = this.g.clear();
+    const { x, y, w, h } = this;
+    g.fillStyle(0x24103f, 1).fillRoundedRect(x, y, w, h, 18);
+    g.lineStyle(4, this.color, 0.9).strokeRoundedRect(x, y, w, h, 18);
+    this.title.setText(`${this.playerName} · ${CHORE_INFO[id].name}`);
+    this.how.setText(`(${this.keysHint})`);
+    this.hint.setText('');
+    // big progress ring
+    const cx = x + w / 2;
+    const cy = y + h / 2 - 10;
+    g.lineStyle(18, 0x3a2060).strokeCircle(cx, cy, 110);
+    g.lineStyle(18, this.color).beginPath();
+    g.arc(cx, cy, 110, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * prog) / 1000, false).strokePath();
+    const bw = w - 60;
+    g.fillStyle(0x140826).fillRoundedRect(x + 30, y + h - 40, bw, 18, 9);
+    g.fillStyle(this.color).fillRoundedRect(x + 30, y + h - 40, Math.max(18, (bw * prog) / 1000), 18, 9);
+    if (final !== undefined) this.big.setText(final === null ? 'НЕ ВСТИГ!' : `ГОТОВО!\n${(final / 60).toFixed(1).replace('.', ',')} с`);
+    else if (done) this.big.setText('ГОТОВО!');
+    else if (iAmDone) this.big.setText('Ще робить…');
+    else this.big.setText(`${Math.round(prog / 10)}%`);
   }
 
   destroy(): void {

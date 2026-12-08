@@ -3,6 +3,7 @@ import { MenuScene } from './scenes/menu-scene.ts';
 import { MatchScene, type MatchConfig } from './scenes/match-scene.ts';
 import { ScheduleScene } from './scenes/schedule-scene.ts';
 import { ChoresScene } from './scenes/chores-scene.ts';
+import { LobbyScene } from './scenes/lobby-scene.ts';
 import type { DayConfig } from './scenes/flow.ts';
 
 const game = new Phaser.Game({
@@ -14,7 +15,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 4, gamepad: false },
   render: { antialias: true },
-  scene: [MenuScene, ScheduleScene, ChoresScene, MatchScene],
+  scene: [MenuScene, LobbyScene, ScheduleScene, ChoresScene, MatchScene],
 });
 
 // ?demo=1 starts a CPU-vs-CPU match right away (used for screenshots).
