@@ -12,7 +12,7 @@ README and in-game text are in Ukrainian; code, comments and this file in Englis
   - `src/sim/` — deterministic simulation. **No Phaser, no DOM, no floats in state, no Math.random, no clocks.**
   - `src/view/` — drawing only (Phaser Graphics/Text); reads the sim, never writes to it. Floats are fine.
   - `src/input/` — keyboard/gamepad/touch → `InputBits`, plus the CPU opponent (`InputSource`)
-  - `src/scenes/` — Phaser scenes: menu, match (fixed 60 Hz step loop)
+  - `src/scenes/` — Phaser scenes: menu → schedule → chores → match (fixed 60 Hz step loops)
   - `tests/` — Vitest suites (`*.test.ts`)
   - `tools/screenshots.ts` — opens the built game in headless Chrome and saves PNGs
 - `server/` — Node.js lobby + WebRTC signaling (room codes), `ws` only. TypeScript run
@@ -48,6 +48,20 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 7. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
    server can import it directly later (e.g. to validate matches).
 
+## The day (game loop before the fight)
+
+1. **Schedule** (`sim/schedule.ts`): 8 in-game hours (every 3 h). Players take turns proposing;
+   the other accepts or counters. After 3 rejections the hour is random (seeded).
+   Each fighter has its own buff/debuff per hour (`hours` in `fighter-defs.ts`).
+2. **Chores** (`sim/chores.ts`): 3 random of 6 mini-games, both players race on the same seed.
+   Once one finishes, the other has `RUSH_FRAMES` left. `input/chore-bot.ts` plays them (CPU, tests).
+3. **Rage**: faster per chore = more starting rage (`choresResult`). Rage only decays in the fight
+   (`RAGE_DECAY`), full rage = +50% damage, given once at the match start.
+4. **Head start**: whoever finished all chores first strikes first; the other is `winded`
+   (ignores input) for `HEADSTART_FRAMES` of round 1.
+
+`MatchSim(c1, c2, { rage, slot, first })` takes all of it. `?demo=1&day=1` runs the day with CPUs.
+
 ## Conventions
 
 - Small PRs, each with tests for new sim behavior. Run `npm test` and `npm run typecheck` before pushing.
@@ -62,6 +76,7 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 - [x] Local play: 2 players on one device, vs CPU, touch controls
 - [x] Lobby server with room codes + signaling relay
 - [x] Port from Godot to Phaser 4 + TypeScript (history: the Godot version is in git before this)
+- [x] The day: schedule haggling with hour buffs, chore mini-games, rage meter, head start
 - [ ] Lobby client screen (create / join by code) + WebRTC data channel
 - [ ] Rollback netcode (input delay 1–2 frames, predict, rewind with saveState/loadState)
 - [ ] Client hosted on a free static host, server on a free tier

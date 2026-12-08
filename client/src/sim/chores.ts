@@ -213,7 +213,7 @@ export class Vacuum extends Chore {
 export class Plants extends Chore {
   readonly id = 'plants';
   static readonly COUNT = 3;
-  static readonly FILL = 14;
+  static readonly FILL = 10;
   static readonly ZONE = 130;
   water = 0;
   pouring = false;
@@ -359,4 +359,39 @@ export function cpuChoreFrames(id: ChoreId, seed: number, skill = 100): number {
   };
   const rng = new Rng(seed);
   return div(typical[id] * rng.int(80, 130) * 100, 100 * skill);
+}
+
+/** Once one player is done, the other has this long to finish. */
+export const RUSH_FRAMES = 6 * 60;
+
+/** Both players doing the same chore at once. */
+export class ChoreRace {
+  readonly id: ChoreId;
+  readonly c: [Chore, Chore];
+  frame = 0;
+  deadline = CHORE_LIMIT;
+
+  constructor(id: ChoreId, seed: number) {
+    this.id = id;
+    this.c = [makeChore(id, seed), makeChore(id, seed)];
+  }
+
+  get over(): boolean {
+    return (this.c[0].over && this.c[1].over) || this.frame >= this.deadline;
+  }
+
+  step(b0: number, b1: number): void {
+    if (this.over) return;
+    this.frame += 1;
+    this.c[0].step(b0);
+    this.c[1].step(b1);
+    if (this.deadline === CHORE_LIMIT && (this.c[0].done || this.c[1].done)) {
+      this.deadline = Math.min(CHORE_LIMIT, this.frame + RUSH_FRAMES);
+    }
+  }
+
+  /** Frames player i took, or null if not finished. */
+  time(i: number): ChoreTime {
+    return this.c[i].done ? this.c[i].frames : null;
+  }
 }

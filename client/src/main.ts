@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { MenuScene } from './scenes/menu-scene.ts';
 import { MatchScene, type MatchConfig } from './scenes/match-scene.ts';
+import { ScheduleScene } from './scenes/schedule-scene.ts';
+import { ChoresScene } from './scenes/chores-scene.ts';
+import type { DayConfig } from './scenes/flow.ts';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -11,12 +14,22 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 4, gamepad: false },
   render: { antialias: true },
-  scene: [MenuScene, MatchScene],
+  scene: [MenuScene, ScheduleScene, ChoresScene, MatchScene],
 });
 
 // ?demo=1 starts a CPU-vs-CPU match right away (used for screenshots).
+// ?demo=1&day=1 runs the whole day (schedule → chores → fight) with CPUs.
 const params = new URLSearchParams(location.search);
-if (params.has('demo')) {
+if (params.has('demo') && params.has('day')) {
+  game.events.once('ready', () => {
+    const cfg: DayConfig = {
+      c1: params.get('p1') ?? 'glorp', c2: params.get('p2') ?? 'zix',
+      vsCpu: true, touch: params.has('touch'), demo: true, seed: Number(params.get('seed') ?? 7),
+    };
+    game.scene.start(params.get('scene') ?? 'schedule', { ...cfg, slot: 3 });
+    game.scene.stop('menu');
+  });
+} else if (params.has('demo')) {
   game.events.once('ready', () => {
     const cfg: MatchConfig = {
       c1: params.get('p1') ?? 'glorp',

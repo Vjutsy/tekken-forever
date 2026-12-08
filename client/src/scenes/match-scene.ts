@@ -10,6 +10,7 @@ import { FighterView } from '../view/fighter-view.ts';
 import { StageView } from '../view/stage-view.ts';
 import { Hud } from '../view/hud.ts';
 import { button } from './button.ts';
+import type { DayConfig } from './flow.ts';
 
 export interface MatchConfig {
   c1: string;
@@ -20,6 +21,13 @@ export interface MatchConfig {
   demo?: boolean;
   /** starting rage of each player (from the chores), 0..RAGE_MAX */
   rage?: [number, number];
+  /** schedule slot (hour buffs) */
+  slot?: number;
+  /** who finished the chores first (head start) */
+  first?: number;
+  seed?: number;
+  /** came through the whole day (schedule → chores); rematch starts a new day */
+  day?: boolean;
 }
 
 const STEP_MS = 1000 / 60;
@@ -48,7 +56,7 @@ export class MatchScene extends Phaser.Scene {
 
   create(): void {
     const { c1, c2, vsCpu, touch, demo } = this.cfg;
-    const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage }));
+    const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage, slot: this.cfg.slot, first: this.cfg.first }));
     this.stage = new StageView(this, sim);
     this.fighters = [new FighterView(this, sim, 0), new FighterView(this, sim, 1)];
     this.hud = new Hud(this, sim);
@@ -63,7 +71,7 @@ export class MatchScene extends Phaser.Scene {
     const W = this.scale.width;
     button(this, W / 2, 122, 110, 48, 'Меню', () => this.toMenu(), { size: 22 }).container.setDepth(150);
     this.endPanel = this.add.container(0, 0, [
-      button(this, W / 2 - 150, 500, 260, 76, 'Реванш (J / Enter)', () => this.rematch()).container,
+      button(this, W / 2 - 150, 500, 260, 76, this.cfg.day ? 'Новий день (J / Enter)' : 'Реванш (J / Enter)', () => this.rematch()).container,
       button(this, W / 2 + 150, 500, 260, 76, 'Меню (Esc)', () => this.toMenu()).container,
     ]).setDepth(150).setVisible(false);
 
@@ -92,6 +100,12 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private rematch(): void {
+    const { c1, c2, vsCpu, touch, demo, day } = this.cfg;
+    if (day) {
+      const next: DayConfig = { c1, c2, vsCpu, touch, demo, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
+      this.scene.start('schedule', next);
+      return;
+    }
     this.scene.restart(this.cfg);
   }
 

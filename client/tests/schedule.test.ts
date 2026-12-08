@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_REJECTS, Schedule, slotLabel } from '../src/sim/schedule.ts';
+import { MAX_REJECTS, Schedule, cpuScheduleMove, slotLabel, slotScore } from '../src/sim/schedule.ts';
 import { MatchSim } from '../src/sim/match-sim.ts';
 import { GLORP, ZIX } from '../src/sim/fighter-defs.ts';
 import { RIGHT } from '../src/sim/input-bits.ts';
@@ -90,5 +90,26 @@ describe('hour buffs', () => {
     const sim = new MatchSim('glorp', 'zix', { slot: 6, rage: [100, 100] });
     expect(sim.f[0].rage).toBe(100);
     expect(sim.f[1].rage).toBe(300); // Zix at 18:00: +200
+  });
+});
+
+describe('CPU haggling', () => {
+  it('proposes its best hour and accepts a good one', () => {
+    const s = new Schedule(1, 1);
+    cpuScheduleMove(s, 1, ZIX, GLORP);
+    expect(s.open?.who).toBe(1);
+    expect(slotScore(ZIX, GLORP, s.open!.slot)).toBeGreaterThan(0);
+    const t = new Schedule(1, 0);
+    t.propose(0, 0); // midnight: good for Zix
+    cpuScheduleMove(t, 1, ZIX, GLORP);
+    expect(t.slot).toBe(0);
+  });
+
+  it('counters a bad hour', () => {
+    const s = new Schedule(1, 0);
+    s.propose(0, 3); // 9:00 breakfast: good for Glorp, bad for Zix
+    cpuScheduleMove(s, 1, ZIX, GLORP);
+    expect(s.rejects).toBe(1);
+    expect(s.open?.who).toBe(1);
   });
 });

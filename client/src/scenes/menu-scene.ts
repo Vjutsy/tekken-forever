@@ -5,10 +5,13 @@ import { keys } from '../input/keyboard.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import type { MatchConfig } from './match-scene.ts';
+import type { DayConfig } from './flow.ts';
 
 export class MenuScene extends Phaser.Scene {
   private picks = [0, 1];
   private touch = false;
+  /** whole day (schedule → chores → fight) or straight to the fight */
+  private day = true;
 
   constructor() {
     super('menu');
@@ -40,13 +43,19 @@ export class MenuScene extends Phaser.Scene {
     };
     refresh();
 
-    button(this, W / 2, 380, 560, 76, "Проти комп'ютера  (1)", () => this.start(true), { size: 28 });
-    button(this, W / 2, 470, 560, 76, 'Вдвох на одному пристрої  (2)', () => this.start(false), { size: 28 });
-    const touchBtn = button(this, W / 2, 555, 560, 56, '', () => {
+    button(this, W / 2, 370, 560, 70, "Проти комп'ютера  (1)", () => this.start(true), { size: 28 });
+    button(this, W / 2, 450, 560, 70, 'Вдвох на одному пристрої  (2)', () => this.start(false), { size: 28 });
+    const dayBtn = button(this, W / 2 - 145, 530, 270, 56, '', () => {
+      this.day = !this.day;
+      dayLabel();
+    }, { size: 19, fill: 0x2c1450 });
+    const dayLabel = () => dayBtn.setLabel(this.day ? 'Повний день: розклад,\nсправи, бій' : 'Тільки бій');
+    dayLabel();
+    const touchBtn = button(this, W / 2 + 145, 530, 270, 56, '', () => {
       this.touch = !this.touch;
       touchLabel();
-    }, { size: 22, fill: 0x2c1450 });
-    const touchLabel = () => touchBtn.setLabel(`Сенсорні кнопки на екрані: ${this.touch ? 'так' : 'ні'}`);
+    }, { size: 19, fill: 0x2c1450 });
+    const touchLabel = () => touchBtn.setLabel(`Сенсорні кнопки: ${this.touch ? 'так' : 'ні'}`);
     touchLabel();
 
     this.add.text(W / 2, 650, [
@@ -65,7 +74,14 @@ export class MenuScene extends Phaser.Scene {
   private cycle = (_i: number): void => {};
 
   private start(vsCpu: boolean): void {
-    const cfg: MatchConfig = { c1: ORDER[this.picks[0]], c2: ORDER[this.picks[1]], vsCpu, touch: this.touch };
+    const c1 = ORDER[this.picks[0]];
+    const c2 = ORDER[this.picks[1]];
+    if (this.day) {
+      const day: DayConfig = { c1, c2, vsCpu, touch: this.touch, seed: Date.now() & 0x7fffffff };
+      this.scene.start('schedule', day);
+      return;
+    }
+    const cfg: MatchConfig = { c1, c2, vsCpu, touch: this.touch };
     this.scene.start('match', cfg);
   }
 }

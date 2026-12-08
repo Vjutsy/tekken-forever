@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHORE_IDS, CHORE_LIMIT, CHORES_PER_MATCH, Dishes, Socks, Trash, Bed, Plants,
-  choreRage, choresResult, cpuChoreFrames, makeChore, pickChores, type Chore,
+  ChoreRace, RUSH_FRAMES, choreRage, choresResult, cpuChoreFrames, makeChore, pickChores, type Chore,
 } from '../src/sim/chores.ts';
 import { H, L, LEFT, RIGHT, UP, DOWN } from '../src/sim/input-bits.ts';
 import { RAGE_MAX } from '../src/sim/match-sim.ts';
@@ -80,7 +80,7 @@ describe('chores', () => {
 
   it('plants: overflow spills the water', () => {
     const c = new Plants(1);
-    for (let i = 0; i < 80; i++) c.step(L);
+    for (let i = 0; i < 1000 / Plants.FILL + 5; i++) c.step(L);
     expect(c.plant).toBe(0);
     expect(c.mistakes).toBeGreaterThan(0);
   });
@@ -118,5 +118,26 @@ describe('chores → rage', () => {
     expect(r.first).toBe(0);
     expect(choresResult([[300, 300]]).first).toBe(-1);
     expect(choresResult([[500, 300], [300, 400]]).first).toBe(1);
+  });
+});
+
+describe('chore race', () => {
+  it('after one finishes, the other has a few seconds left', () => {
+    const r = new ChoreRace('socks', 3);
+    const bot = new ChoreBot(3, 1);
+    while (!r.over) r.step(bot.read(r.c[0]), 0);
+    expect(r.time(0)).not.toBeNull();
+    expect(r.time(1)).toBeNull();
+    expect(r.frame).toBe(r.time(0)! + RUSH_FRAMES);
+  });
+
+  it('two bots race and both finish', () => {
+    const r = new ChoreRace('bed', 8);
+    const a = new ChoreBot(3, 1);
+    const b = new ChoreBot(5, 2);
+    while (!r.over) r.step(a.read(r.c[0]), b.read(r.c[1]));
+    expect(r.time(0)).not.toBeNull();
+    expect(r.time(1)).not.toBeNull();
+    expect(r.time(0)!).toBeLessThan(r.time(1)!);
   });
 });
