@@ -4,6 +4,7 @@ import { ORDER, getDef } from '../sim/fighter-defs.ts';
 import { keys } from '../input/keyboard.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
+import { sfx } from '../view/sfx.ts';
 import type { MatchConfig } from './match-scene.ts';
 import type { DayConfig } from './flow.ts';
 import type { LobbyConfig } from './lobby-scene.ts';
@@ -59,6 +60,12 @@ export class MenuScene extends Phaser.Scene {
     }, { size: 19, fill: 0x2c1450 });
     const touchLabel = () => touchBtn.setLabel(`Сенсорні кнопки: ${this.touch ? 'так' : 'ні'}`);
     touchLabel();
+    const soundBtn = button(this, W - 95, 40, 160, 48, '', () => {
+      sfx.setMuted(!sfx.muted);
+      soundLabel();
+    }, { size: 19, fill: 0x2c1450 });
+    const soundLabel = () => soundBtn.setLabel(`Звук: ${sfx.muted ? 'вимк.' : 'увімк.'}`);
+    soundLabel();
 
     this.add.text(W / 2, 668, [
       'Гравець 1: WASD, J — легкий, K — сильний   ·   Гравець 2: стрілки, «,» — легкий, «.» — сильний',

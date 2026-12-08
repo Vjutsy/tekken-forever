@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FONT } from '../view/theme.ts';
+import { sfx } from '../view/sfx.ts';
 
 /** A rounded, tappable button. Works with mouse and touch. */
 export function button(
@@ -26,7 +27,10 @@ export function button(
   const zone = scene.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
   zone.on('pointerover', () => paint(true));
   zone.on('pointerout', () => paint(false));
-  zone.on('pointerup', onClick);
+  zone.on('pointerup', () => {
+    sfx.click();
+    onClick();
+  });
   const container = scene.add.container(x, y, [bg, text, zone]);
   return { container, setLabel: (s) => text.setText(s) };
 }

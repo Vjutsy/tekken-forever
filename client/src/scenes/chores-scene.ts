@@ -18,6 +18,7 @@ import { button } from './button.ts';
 import { P_COLORS, P_CSS, fmtSeconds, type DayConfig } from './flow.ts';
 import type { MatchConfig } from './match-scene.ts';
 import { net } from '../net/net-client.ts';
+import { sfx } from '../view/sfx.ts';
 
 const STEP_MS = 1000 / 60;
 const INTRO = 110;
@@ -46,6 +47,7 @@ export class ChoresScene extends Phaser.Scene {
   private deadline = CHORE_LIMIT;
   private peerProg = 0;
   private peerDone = false;
+  private heard: { step: number; mistakes: number; done: boolean }[] = [];
   private peerFinal = new Map<number, ChoreTime>();
   private sentFinal = false;
 
@@ -131,6 +133,7 @@ export class ChoresScene extends Phaser.Scene {
     this.views = [0, 1].map((i) => new ChoreView(this, 20 + i * 630, 50, 610, 470, P_COLORS[i], names[i], hints[i]));
     this.phase = 'intro';
     this.t = INTRO;
+    this.heard = [0, 1].map(() => ({ step: 0, mistakes: 0, done: false }));
     (this.children.getByName('header') as Phaser.GameObjects.Text)
       .setText(`Справа ${this.idx + 1} з ${CHORES_PER_MATCH}`);
   }
@@ -139,7 +142,10 @@ export class ChoresScene extends Phaser.Scene {
     switch (this.phase) {
       case 'intro':
         this.inputs.forEach((i) => i.read());
-        if (--this.t <= 0) this.phase = 'play';
+        if (--this.t <= 0) {
+          this.phase = 'play';
+          sfx.bell();
+        }
         break;
       case 'play': {
         if (this.cfg.online) {
@@ -222,11 +228,29 @@ export class ChoresScene extends Phaser.Scene {
         this.views[i].draw(c, c.over ? -1 : this.phase === 'outro' && !c.done ? 0 : rush, r.frame);
       }
     }
+    this.playSounds();
     const info = CHORE_INFO[this.list[this.idx]];
     if (this.phase === 'intro') {
       this.banner.setText(`${info.name}!\n${this.t > 40 ? 'Приготуйтесь…' : 'ВПЕРЕД!'}`).setVisible(true);
     } else this.banner.setVisible(false);
     this.touch.draw();
+  }
+
+  /** Sounds for the players on this device (not CPUs, not the online opponent). */
+  private playSounds(): void {
+    for (let i = 0; i < 2; i++) {
+      const human = this.cfg.online ? i === this.me : !this.bots[i];
+      const c = this.race.c[i];
+      const h = this.heard[i];
+      if (!human || !h) continue;
+      const step = Math.floor(c.progress() / 100);
+      if (c.done && !h.done) sfx.done();
+      else if (c.mistakes > h.mistakes) sfx.bad();
+      else if (step > h.step) sfx.good();
+      h.step = step;
+      h.mistakes = c.mistakes;
+      h.done = c.done;
+    }
   }
 
   private showSummary(): void {

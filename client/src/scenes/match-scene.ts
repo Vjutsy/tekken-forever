@@ -15,6 +15,7 @@ import { RollbackSession } from '../net/rollback.ts';
 import { net } from '../net/net-client.ts';
 import { hashState, type SimState } from '../sim/match-sim.ts';
 import { FONT } from '../view/theme.ts';
+import { sfx } from '../view/sfx.ts';
 
 export interface MatchConfig {
   c1: string;
@@ -204,6 +205,7 @@ export class MatchScene extends Phaser.Scene {
       this.sim.step(b0, b1);
     }
     for (const e of this.sim.events) {
+      sfx.event(e);
       this.hud.addEvent(e);
       this.stage.addEvent(e);
     }
