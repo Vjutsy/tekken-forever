@@ -1,9 +1,5 @@
-# Godot
-game/.godot/
-game/build/
+node_modules/
+dist/
 *.tmp
-# Node
-server/node_modules/
-# OS
 .DS_Store
 Thumbs.db

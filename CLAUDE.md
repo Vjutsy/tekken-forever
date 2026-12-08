@@ -6,52 +6,54 @@ Working title; no characters, names or art from existing shows or games.
 The owner reviews and merges every PR. They write in Ukrainian: PR descriptions,
 README and in-game text are in Ukrainian; code, comments and this file in English.
 
-## Layout
+## Layout (npm workspaces)
 
-- `game/` — Godot 4.7 project (GDScript, GL Compatibility renderer, web export target)
-  - `src/sim/` — deterministic simulation. **No nodes, no floats, no randomness, no time.**
-  - `src/view/` — drawing only; reads the sim, never writes to it. Floats are fine.
-  - `src/input/` — keyboard/gamepad/touch → `InputBits`, plus the CPU opponent
-  - `src/ui/` — menu, match scene, root
-  - `tests/` — `test_*.gd` suites run by `tests/run_tests.gd`
-  - `tools/screenshots.gd` — renders a CPU-vs-CPU match to PNGs for visual checks
-- `server/` — Node.js lobby + WebRTC signaling (room codes), `ws` only
+- `client/` — the game: Phaser 4 + TypeScript, built with Vite
+  - `src/sim/` — deterministic simulation. **No Phaser, no DOM, no floats in state, no Math.random, no clocks.**
+  - `src/view/` — drawing only (Phaser Graphics/Text); reads the sim, never writes to it. Floats are fine.
+  - `src/input/` — keyboard/gamepad/touch → `InputBits`, plus the CPU opponent (`InputSource`)
+  - `src/scenes/` — Phaser scenes: menu, match (fixed 60 Hz step loop)
+  - `tests/` — Vitest suites (`*.test.ts`)
+  - `tools/screenshots.ts` — opens the built game in headless Chrome and saves PNGs
+- `server/` — Node.js lobby + WebRTC signaling (room codes), `ws` only. TypeScript run
+  directly by Node ≥ 22.18 (type stripping): no build step.
+- `shared/` — protocol types and constants used by both client and server.
 
 ## Commands
 
 ```bash
-# Godot tests (from repo root)
-godot --headless --path game --import        # first run only: builds the class cache
-godot --headless --path game -s res://tests/run_tests.gd
-
-# Screenshots (needs a display; in CI/containers use xvfb)
-xvfb-run -a godot --path game --rendering-driver opengl3 -s res://tools/screenshots.gd -- /tmp/shots
-
-# Server
-cd server && npm ci && npm test
-npm start                                     # PORT=8080, ALLOWED_ORIGINS=comma,list
+npm install                 # once, from the repo root
+npm run dev                 # game at http://localhost:5173 (also on your LAN, for phones)
+npm test                    # client (Vitest) + server (node --test)
+npm run typecheck
+npm run build               # client/dist: static files, host anywhere
+npm run server              # lobby on PORT=8080, ALLOWED_ORIGINS=comma,list
+npm run build && node client/tools/screenshots.ts /tmp/shots   # visual check (needs Chrome)
 ```
+
+URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 
 ## Simulation rules (rollback netcode depends on these)
 
 1. `MatchSim.step(in0, in1)` advances exactly one 60 Hz frame. Inputs are `InputBits` ints.
-2. Integers only. Positions are in sim units: `MatchSim.U` (100) units = 1 px.
-   Integer division truncates toward zero; its warning is disabled in project.godot.
-3. Every field that changes during a match must be saved by `save_state()`.
-   For `Fighter`, add the field name to `Fighter.SYNC`. `test_determinism.gd` must stay green.
+2. Integers only. Positions are in sim units: `U` (100) units = 1 px.
+   Divide with `div(a, b)` (truncates toward zero), never bare `/`.
+   `tests/determinism.test.ts` checks that every number in the state is an integer.
+3. Every field that changes during a match must be in `saveState()`. For `Fighter`,
+   add it to `FighterData` and `save()`. Determinism tests must stay green.
 4. Iterate in fixed order (player 0 then 1). Resolve simultaneous hits after checking both.
 5. `sim.events` is cosmetic output for the view (sparks, banners). Never read it back in the sim.
-6. Move data lives in `fighter_defs.gd` (pixels and frames, readable by humans).
+6. Move data lives in `fighter-defs.ts` (pixels and frames, readable by humans).
    Change balance there, not in code.
+7. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
+   server can import it directly later (e.g. to validate matches).
 
 ## Conventions
 
-- Small PRs, each with tests for new sim behavior. Run both test suites before pushing.
-- GDScript: typed vars where the type is known; `class_name` for shared classes.
-  Don't use a global class as a `const` alias in test files (`const I := InputBits` fails
-  to parse under `-s`); use `preload()` for helpers.
-- Keep the view replaceable: real Skeleton2D art should only touch `src/view/`.
+- Small PRs, each with tests for new sim behavior. Run `npm test` and `npm run typecheck` before pushing.
+- Keep the view replaceable: real skeletal art should only touch `src/view/`.
 - Numpad notation for directions in code and docs (6 = forward, 2 = down, 236 = quarter circle forward).
+- Keys are read by `KeyboardEvent.code` (physical keys), so a Ukrainian layout still works.
 
 ## Roadmap (phase 1 → 2)
 
@@ -59,7 +61,8 @@ npm start                                     # PORT=8080, ALLOWED_ORIGINS=comma
 - [x] Two fighters: Glorp (rubber jelly brawler), Zix (three-eyed teleporter, projectile)
 - [x] Local play: 2 players on one device, vs CPU, touch controls
 - [x] Lobby server with room codes + signaling relay
-- [ ] Godot client for the lobby (WebSocketPeer) + WebRTC data channel
-- [ ] Rollback netcode (input delay 1–2 frames, predict, rewind with save/load_state)
-- [ ] Web export hosted on a free tier, server on a free tier
-- [ ] Real art (Skeleton2D cutout), sounds, stage
+- [x] Port from Godot to Phaser 4 + TypeScript (history: the Godot version is in git before this)
+- [ ] Lobby client screen (create / join by code) + WebRTC data channel
+- [ ] Rollback netcode (input delay 1–2 frames, predict, rewind with saveState/loadState)
+- [ ] Client hosted on a free static host, server on a free tier
+- [ ] Real art (skeletal cutout animation), sounds, stage
