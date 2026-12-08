@@ -82,7 +82,7 @@ export class MatchScene extends Phaser.Scene {
   create(): void {
     const { c1, c2, vsCpu, touch, demo } = this.cfg;
     const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage, slot: this.cfg.slot, first: this.cfg.first }));
-    this.stage = new StageView(this, sim);
+    this.stage = new StageView(this, sim, this.cfg.slot);
     this.fighters = [new FighterView(this, sim, 0), new FighterView(this, sim, 1)];
     this.hud = new Hud(this, sim);
     this.touch = new TouchControls(this, touch);
