@@ -18,6 +18,8 @@ export interface MatchConfig {
   touch: boolean;
   /** CPU vs CPU demo (used by the screenshot tool) */
   demo?: boolean;
+  /** starting rage of each player (from the chores), 0..RAGE_MAX */
+  rage?: [number, number];
 }
 
 const STEP_MS = 1000 / 60;
@@ -46,7 +48,7 @@ export class MatchScene extends Phaser.Scene {
 
   create(): void {
     const { c1, c2, vsCpu, touch, demo } = this.cfg;
-    const sim = (this.sim = new MatchSim(c1, c2));
+    const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage }));
     this.stage = new StageView(this, sim);
     this.fighters = [new FighterView(this, sim, 0), new FighterView(this, sim, 1)];
     this.hud = new Hud(this, sim);

@@ -1,9 +1,9 @@
 import { fromNumpad } from '../src/sim/input-bits.ts';
-import { MatchSim, P, U } from '../src/sim/match-sim.ts';
+import { MatchSim, P, U, type MatchOptions } from '../src/sim/match-sim.ts';
 
 /** A sim already past the round intro. */
-export function fight(c1 = 'glorp', c2 = 'zix'): MatchSim {
-  const sim = new MatchSim(c1, c2);
+export function fight(c1 = 'glorp', c2 = 'zix', opts: MatchOptions = {}): MatchSim {
+  const sim = new MatchSim(c1, c2, opts);
   while (sim.phase !== P.FIGHT) sim.step(0, 0);
   return sim;
 }

@@ -28,6 +28,17 @@ export const LAND_FRAMES = 3;
 export const HITSTOP_HIT = 9;
 export const HITSTOP_BLOCK = 6;
 export const MIN_SCALING = 30;
+/** Rage meter: 0..RAGE_MAX. Full rage adds RAGE_BONUS percent damage. */
+export const RAGE_MAX = 1000;
+export const RAGE_BONUS = 50;
+/** Rage lost per frame while the round is on (1000 → 0 in about 25 s). */
+export const RAGE_DECAY = 2;
+
+/** Setup for one match, decided before the fight (chores, schedule). */
+export interface MatchOptions {
+  /** starting rage of each player, 0..RAGE_MAX */
+  rage?: readonly [number, number];
+}
 
 export const P = { INTRO: 0, FIGHT: 1, ROUND_END: 2, MATCH_END: 3 } as const;
 export type Phase = (typeof P)[keyof typeof P];
@@ -98,8 +109,9 @@ export class MatchSim {
   /** Cosmetic events of the last step. Not saved: a re-simulated frame recreates them. */
   events: SimEvent[] = [];
 
-  constructor(c1 = 'glorp', c2 = 'zix') {
+  constructor(c1 = 'glorp', c2 = 'zix', opts: MatchOptions = {}) {
     this.f = [new Fighter(c1), new Fighter(c2)];
+    for (let i = 0; i < 2; i++) this.f[i].rage = clamp(opts.rage?.[i] ?? 0, 0, RAGE_MAX);
     this.resetRound();
   }
 
@@ -420,7 +432,7 @@ export class MatchSim {
         dirx = -me.facing;
       }
       op.x = clamp(op.x, STAGE_L, STAGE_R);
-      this.damage(op, THROW_DMG);
+      this.damage(op, this.rageDamage(me, THROW_DMG));
       if (op.health > 0) {
         op.state = S.AIR_HIT;
         op.sf = 0;
@@ -601,13 +613,13 @@ export class MatchSim {
       d.stun = p.blockstun;
       d.vx = 0;
       d.slide = dirx * push;
-      if (p.special || !melee) this.damage(d, div(p.dmg, 8));
+      if (p.special || !melee) this.damage(d, this.rageDamage(a, div(p.dmg, 8)));
       this.hitstop = HITSTOP_BLOCK;
       this.events.push({ type: 'block', who: ai, x: d.x - dirx * 30 * U, y: hbY });
     } else {
       d.combo += 1;
       const scale = Math.max(MIN_SCALING, 100 - 12 * (d.combo - 1));
-      this.damage(d, div(p.dmg * scale, 100));
+      this.damage(d, this.rageDamage(a, div(p.dmg * scale, 100)));
       let launch = p.launch;
       if (d.health <= 0) {
         // damage() already set KO
@@ -632,6 +644,11 @@ export class MatchSim {
     if (melee && (d.x <= STAGE_L + 20 * U || d.x >= STAGE_R - 20 * U)) {
       a.slide = div(-dirx * push, 2);
     }
+  }
+
+  /** Damage after the attacker's rage bonus. */
+  rageDamage(a: Fighter, amount: number): number {
+    return amount + div(amount * RAGE_BONUS * a.rage, 100 * RAGE_MAX);
   }
 
   private damage(d: Fighter, amount: number): void {
@@ -722,6 +739,7 @@ export class MatchSim {
         break;
       case P.FIGHT: {
         this.timer -= 1;
+        for (const me of this.f) me.rage = Math.max(0, me.rage - RAGE_DECAY);
         const ko0 = this.f[0].health <= 0;
         const ko1 = this.f[1].health <= 0;
         if (ko0 || ko1 || this.timer <= 0) {

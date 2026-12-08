@@ -25,6 +25,8 @@ if (params.has('demo')) {
       touch: params.has('touch'),
       demo: true,
     };
+    const rage = params.get('rage')?.split(',').map(Number);
+    if (rage?.length === 2) cfg.rage = [rage[0], rage[1]];
     game.scene.start('match', cfg);
     game.scene.stop('menu');
   });

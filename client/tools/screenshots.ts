@@ -37,7 +37,7 @@ await page.goto(`http://localhost:${port}/`);
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(out, 'menu.png') });
 
-await page.goto(`http://localhost:${port}/?demo=1&touch=1`);
+await page.goto(`http://localhost:${port}/?demo=1&touch=1&rage=1000,400`);
 for (const t of [1500, 3000, 3000, 4000]) {
   await page.waitForTimeout(t);
   await page.screenshot({ path: join(out, `match-${Date.now()}.png`) });

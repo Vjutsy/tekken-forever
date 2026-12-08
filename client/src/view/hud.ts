@@ -1,6 +1,6 @@
 // Health bars, timer, round pips, combo counter and big announcer text.
 import Phaser from 'phaser';
-import { ROUNDS_TO_WIN, type MatchSim, type SimEvent } from '../sim/match-sim.ts';
+import { RAGE_BONUS, RAGE_MAX, ROUNDS_TO_WIN, type MatchSim, type SimEvent } from '../sim/match-sim.ts';
 import { FONT } from './theme.ts';
 
 const W = 1280;
@@ -9,6 +9,7 @@ export class Hud {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly names: Phaser.GameObjects.Text[];
   private readonly combos: Phaser.GameObjects.Text[];
+  private readonly rageTxt: Phaser.GameObjects.Text[];
   private readonly timer: Phaser.GameObjects.Text;
   private readonly banner: Phaser.GameObjects.Text;
   private bannerT = 0;
@@ -24,6 +25,7 @@ export class Hud {
       txt(W - 30, 66, 26).setText(sim.f[1].def.name).setOrigin(1, 0),
     ];
     this.combos = [txt(40, 170, 40, '#ffe066'), txt(W - 40, 170, 40, '#ffe066').setOrigin(1, 0)];
+    this.rageTxt = [txt(30, 112, 18, '#ff9a6a'), txt(W - 30, 112, 18, '#ff9a6a').setOrigin(1, 0)];
     this.timer = txt(W / 2, 22, 48).setOrigin(0.5, 0);
     this.banner = txt(W / 2, 300, 84, '#ffe066').setOrigin(0.5).setStroke('#2a0b4a', 14);
     this.shownHealth = sim.f.map((f) => f.health);
@@ -91,6 +93,19 @@ export class Hud {
         g.fillStyle(0x140826).fillCircle(px, 82, 9);
         if (me.rounds > k) g.fillStyle(0xffd84a).fillCircle(px, 82, 7);
       }
+      // Rage meter: under the health bar, fills from the outer edge.
+      const rageW = 300;
+      const rx = i === 0 ? 30 : W - 30 - rageW;
+      const rage = me.rage / RAGE_MAX;
+      g.fillStyle(0x140826).fillRect(rx - 3, 97, rageW + 6, 16);
+      g.fillStyle(0x3a1420).fillRect(rx, 100, rageW, 10);
+      if (rage > 0) {
+        const pulse = rage > 0.75 ? 0xff3b1f : 0xff7a2a;
+        g.fillStyle(pulse).fillRect(i === 0 ? rx : rx + rageW - rageW * rage, 100, rageW * rage, 10);
+      }
+      const bonus = Math.floor((RAGE_BONUS * me.rage) / RAGE_MAX);
+      this.rageTxt[i].setText(bonus > 0 ? `ГНІВ +${bonus}% урону` : 'ГНІВ');
+      this.rageTxt[i].setAlpha(rage > 0 ? 1 : 0.45);
       this.combos[i].setVisible(this.comboT[i] > 0);
     }
     this.timer.setText(String(Math.ceil(this.sim.timer / 60)));

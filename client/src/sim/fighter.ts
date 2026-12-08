@@ -40,6 +40,8 @@ export interface FighterData {
   air_used: boolean;
   jump_dir: number;
   rounds: number;
+  /** 0..RAGE_MAX; decays during the fight, adds damage */
+  rage: number;
 }
 
 const ACTIONABLE: readonly FighterState[] = [S.IDLE, S.WALK_F, S.WALK_B, S.CROUCH];
@@ -68,6 +70,7 @@ export class Fighter implements FighterData {
   air_used = false;
   jump_dir = 8;
   rounds = 0;
+  rage = 0;
 
   constructor(id: string) {
     this.charId = id;
@@ -83,6 +86,7 @@ export class Fighter implements FighterData {
       health: this.health, stun: this.stun, combo: this.combo, slide: this.slide,
       hist: this.hist.slice(), bits: this.bits, buf: this.buf, buf_t: this.buf_t,
       air_used: this.air_used, jump_dir: this.jump_dir, rounds: this.rounds,
+      rage: this.rage,
     };
   }
 
