@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { L } from '../src/sim/input-bits.ts';
-import { INTRO_FRAMES, MatchSim, P, RAGE_DECAY, RAGE_MAX, ROUND_END_FRAMES } from '../src/sim/match-sim.ts';
+import { L, LEFT, RIGHT } from '../src/sim/input-bits.ts';
+import { HEADSTART_FRAMES, INTRO_FRAMES, MatchSim, P, RAGE_DECAY, RAGE_MAX, ROUND_END_FRAMES } from '../src/sim/match-sim.ts';
 import { feed, fight, place, run } from './helpers.ts';
 
 /** Damage of one jab from player 0 with the given starting rage. */
@@ -71,5 +71,28 @@ describe('rage', () => {
     sim.loadState(saved);
     expect(sim.f[0].rage).toBe(700);
     expect(sim.f[1].rage).toBe(300);
+  });
+});
+
+describe('chores head start', () => {
+  it('the chores winner can act while the other is winded', () => {
+    const sim = fight('glorp', 'zix', { first: 1 });
+    expect(sim.f[0].winded).toBe(HEADSTART_FRAMES);
+    expect(sim.f[1].winded).toBe(0);
+    const x0 = sim.f[0].x;
+    const x1 = sim.f[1].x;
+    run(sim, 30, RIGHT, LEFT);
+    expect(sim.f[0].x).toBe(x0); // winded: ignores input
+    expect(sim.f[1].x).toBeLessThan(x1);
+    run(sim, HEADSTART_FRAMES);
+    expect(sim.f[0].winded).toBe(0);
+    const x2 = sim.f[0].x;
+    run(sim, 5, RIGHT);
+    expect(sim.f[0].x).toBeGreaterThan(x2);
+  });
+
+  it('no head start by default', () => {
+    const sim = fight();
+    expect(sim.f[0].winded + sim.f[1].winded).toBe(0);
   });
 });

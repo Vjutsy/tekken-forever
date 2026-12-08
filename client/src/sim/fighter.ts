@@ -2,7 +2,7 @@
 // deterministic and can be saved/restored for rollback. Logic lives in MatchSim;
 // this class only holds data.
 import { DIR_MASK, DOWN } from './input-bits.ts';
-import { getDef, type FighterDef, type MoveDef } from './fighter-defs.ts';
+import { getDef, type FighterDef, type HourBuff, type MoveDef } from './fighter-defs.ts';
 
 export const S = {
   IDLE: 0, WALK_F: 1, WALK_B: 2, CROUCH: 3, PREJUMP: 4, JUMP: 5, ATTACK: 6, LAND: 7,
@@ -42,6 +42,8 @@ export interface FighterData {
   rounds: number;
   /** 0..RAGE_MAX; decays during the fight, adds damage */
   rage: number;
+  /** frames left out of breath at the start of the fight (lost the chores race) */
+  winded: number;
 }
 
 const ACTIONABLE: readonly FighterState[] = [S.IDLE, S.WALK_F, S.WALK_B, S.CROUCH];
@@ -49,6 +51,8 @@ const ACTIONABLE: readonly FighterState[] = [S.IDLE, S.WALK_F, S.WALK_B, S.CROUC
 export class Fighter implements FighterData {
   readonly def: FighterDef;
   readonly charId: string;
+  /** Hour buff for this match. Fixed before the fight, so not part of the saved state. */
+  buff: HourBuff = { label: '' };
 
   x = 0;
   y = 0;
@@ -71,6 +75,7 @@ export class Fighter implements FighterData {
   jump_dir = 8;
   rounds = 0;
   rage = 0;
+  winded = 0;
 
   constructor(id: string) {
     this.charId = id;
@@ -86,7 +91,7 @@ export class Fighter implements FighterData {
       health: this.health, stun: this.stun, combo: this.combo, slide: this.slide,
       hist: this.hist.slice(), bits: this.bits, buf: this.buf, buf_t: this.buf_t,
       air_used: this.air_used, jump_dir: this.jump_dir, rounds: this.rounds,
-      rage: this.rage,
+      rage: this.rage, winded: this.winded,
     };
   }
 
