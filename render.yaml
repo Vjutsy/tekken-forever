@@ -1,0 +1,16 @@
+# Render blueprint for the lobby server (free plan). In Render: New → Blueprint → this repo.
+# Set ALLOWED_ORIGINS to where the game is hosted, e.g. https://<user>.github.io
+services:
+  - type: web
+    name: weirdo-clash-lobby
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install --omit=dev
+    startCommand: node src/index.ts
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ALLOWED_ORIGINS
+        sync: false
