@@ -2,31 +2,18 @@
 // opens two browsers, creates a room in one, joins it from the other, plays with
 // random keys and checks that both sides stay in sync (no desyncs).
 // Usage: npm run build && node client/tools/online-e2e.ts [fight|day] [outDir]
-import { createServer } from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import { startServer } from '../../server/src/server.ts';
 
 const mode = process.argv[2] ?? 'fight';
 const out = resolve(process.argv[3] ?? '/tmp/online');
 const dist = resolve(import.meta.dirname, '../dist');
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript' };
 
-const lobby = await startServer({ port: 0, host: '127.0.0.1' });
-const web = createServer(async (req, res) => {
-  const path = new URL(req.url ?? '/', 'http://x').pathname;
-  try {
-    const body = await readFile(join(dist, path === '/' ? 'index.html' : path));
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' });
-    res.end(body);
-  } catch {
-    res.writeHead(404).end();
-  }
-}).listen(0);
-await new Promise((r) => web.once('listening', r));
-const port = (web.address() as { port: number }).port;
-const url = `http://localhost:${port}/?server=ws://127.0.0.1:${lobby.port}`;
+// Same setup as production: the lobby server also serves the built game.
+const lobby = await startServer({ port: 0, host: '127.0.0.1', staticDir: dist });
+const url = `http://127.0.0.1:${lobby.port}/`;
 
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
@@ -123,7 +110,6 @@ const sb = (await stats(b)) as { desyncs: number; checks: number } | null;
 console.log('host', JSON.stringify(sa));
 console.log('guest', JSON.stringify(sb));
 await browser.close();
-web.close();
 await lobby.close();
 console.log(errors.length ? `errors:\n${errors.join('\n')}` : 'no page errors');
 const ok = !!sa && !!sb && sa.desyncs === 0 && sb.desyncs === 0 && sa.checks + sb.checks > 0 && errors.length === 0;
