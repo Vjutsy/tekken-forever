@@ -16,6 +16,8 @@ export class Hud {
   private readonly banner: Phaser.GameObjects.Text;
   private bannerT = 0;
   private comboT = [0, 0];
+  private readonly strTxt: Phaser.GameObjects.Text[];
+  private strT = [0, 0];
   private shownHealth: number[];
 
   constructor(scene: Phaser.Scene, private readonly sim: MatchSim) {
@@ -29,6 +31,8 @@ export class Hud {
     ];
     this.combos = [txt(40, 190, 46, '#ffe066').setAngle(-5), txt(W - 40, 190, 46, '#ffe066').setOrigin(1, 0).setAngle(5)];
     for (const c of this.combos) c.setStroke('#141414', 9);
+    this.strTxt = [txt(44, 250, 30, '#ff9a6a').setAngle(-4), txt(W - 44, 250, 30, '#ff9a6a').setOrigin(1, 0).setAngle(4)];
+    for (const t of this.strTxt) t.setStroke('#141414', 7);
     this.rageTxt = [txt(442, 99, 16, '#ff9a6a'), txt(W - 442, 99, 16, '#ff9a6a').setOrigin(1, 0)];
     this.windTxt = [txt(40, 230, 30, '#9ad8ff'), txt(W - 40, 230, 30, '#9ad8ff').setOrigin(1, 0)];
     this.timer = txt(W / 2, 64, 50, '#ffe066').setOrigin(0.5).setStroke('#141414', 8);
@@ -50,6 +54,10 @@ export class Hud {
           this.combos[e.who].setText(`${e.combo} ${e.combo! < 5 ? 'УДАРИ' : 'УДАРІВ'}!`);
           this.comboT[e.who] = 70;
         }
+        break;
+      case 'string':
+        this.strTxt[e.who].setText(`«${e.name}»!`);
+        this.strT[e.who] = 100;
         break;
       case 'tech':
         this.show('ВИРВАВСЯ!', 40);
@@ -73,6 +81,7 @@ export class Hud {
     this.bannerT = Math.max(0, this.bannerT - 1);
     for (let i = 0; i < 2; i++) {
       this.comboT[i] = Math.max(0, this.comboT[i] - 1);
+      this.strT[i] = Math.max(0, this.strT[i] - 1);
       const target = this.sim.f[i].health;
       const d = target - this.shownHealth[i];
       this.shownHealth[i] += Math.sign(d) * Math.min(Math.abs(d), 6);
@@ -134,6 +143,7 @@ export class Hud {
       this.rageTxt[i].setText(bonus > 0 ? `ГНІВ +${bonus}%` : 'ГНІВ');
       this.rageTxt[i].setAlpha(rage > 0 ? 1 : 0.45);
       this.combos[i].setVisible(this.comboT[i] > 0);
+      this.strTxt[i].setVisible(this.strT[i] > 0);
       this.windTxt[i].setText(me.winded > 0 ? `Задихався… ${Math.ceil(me.winded / 60)}` : '');
     }
     // timer box

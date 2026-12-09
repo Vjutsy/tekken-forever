@@ -5,6 +5,7 @@ import { DIR_MASK, DOWN, H, L, LEFT, RIGHT, UP, fromNumpad } from '../sim/input-
 import { MatchSim, P, U } from '../sim/match-sim.ts';
 import { S } from '../sim/fighter.ts';
 import { Rng } from '../sim/rng.ts';
+import { comboSteps, dirBits } from '../sim/combos.ts';
 import type { InputSource } from './input-source.ts';
 
 export class CpuAI implements InputSource {
@@ -66,9 +67,11 @@ export class CpuAI implements InputSource {
       else this.hold(0, 8);
     } else {
       if (r < 25) {
-        this.press(L);
-        this.press(L);
-        this.press(H);
+        // Dial in one of the fighter's combo strings.
+        const combos = me.def.combos;
+        const c = combos[this.rng.int(0, combos.length - 1)];
+        const facing = fwd === RIGHT ? 1 : -1;
+        for (const st of comboSteps(me.def, c)) this.press(dirBits(st.dir, facing) | st.btn);
       } else if (r < 40) {
         this.press(DOWN | L);
         this.press(DOWN | H);

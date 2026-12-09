@@ -44,7 +44,10 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 4. Iterate in fixed order (player 0 then 1). Resolve simultaneous hits after checking both.
 5. `sim.events` is cosmetic output for the view (sparks, banners). Never read it back in the sim.
 6. Move data lives in `fighter-defs.ts` (pixels and frames, readable by humans).
-   Change balance there, not in code.
+   Change balance there, not in code. Combo strings (MK-style dial-ins) are data too:
+   `commands` (6L/4L starters), `follow` on a move (button + direction → next move, on contact,
+   checked before `chain`), `combos` (named strings: move list, CPU, announcer `string` event).
+   `tests/combos.test.ts` checks every string is reachable and lands in full.
 7. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
    server can import it directly later (e.g. to validate matches).
 

@@ -9,6 +9,7 @@ import { button } from './button.ts';
 import { sfx } from '../view/sfx.ts';
 import type { MatchConfig } from './match-scene.ts';
 import { startDay, type DayConfig } from './flow.ts';
+import { MoveListPanel } from '../view/move-list.ts';
 import type { LobbyConfig } from './lobby-scene.ts';
 
 export class MenuScene extends Phaser.Scene {
@@ -104,12 +105,21 @@ export class MenuScene extends Phaser.Scene {
     const soundLabel = () => soundBtn.setLabel(sfx.muted ? 'Звук\nвимк.' : 'Звук\nувімк.');
     soundLabel();
 
+    const moves = new MoveListPanel(this, () => moves.hide());
+    const showMoves = () => (moves.visible ? moves.hide() : moves.show([ORDER[this.picks[0]], ORDER[this.picks[1]]]));
+    button(this, W / 2, 590, 300, 50, 'Прийоми і комбо (P)', showMoves, { size: 18, fill: 0x5cd6ff });
+
     this.add.text(W / 2, 672, [
       'Гравець 1: WASD, J — легкий, K — сильний  •  Гравець 2: стрілки, «,» — легкий, «.» — сильний',
-      'Спецприйоми: ↓↘→ + удар, →↓↘ + удар, ↓↙← + удар  •  Кидок: впритул → або ← + сильний  •  1, 2, 3 — режими',
+      'Комбо і спецприйоми кожного бійця — кнопка «Прийоми» або P  •  1, 2, 3 — режими',
     ].join('\n'), { fontFamily: FONT, fontSize: '15px', color: '#ffffff99', align: 'center', lineSpacing: 6 }).setOrigin(0.5);
 
     const off = keys().onPress((code) => {
+      if (code === 'KeyP') return showMoves();
+      if (moves.visible) {
+        if (code === 'Escape') moves.hide();
+        return;
+      }
       if (code === 'Digit1' || code === 'Numpad1' || code === 'Enter') this.start(true);
       else if (code === 'Digit2') this.start(false);
       else if (code === 'Digit3') this.online();
