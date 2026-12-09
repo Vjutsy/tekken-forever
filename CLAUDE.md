@@ -1,0 +1,101 @@
+# Weirdo Clash — notes for AI assistants
+
+Original 2D arcade fighter (1v1, online across devices) with comic alien weirdos.
+Working title; no characters, names or art from existing shows or games.
+
+The owner reviews and merges every PR. They write in Ukrainian: PR descriptions,
+README and in-game text are in Ukrainian; code, comments and this file in English.
+
+## Layout (npm workspaces)
+
+- `client/` — the game: Phaser 4 + TypeScript, built with Vite
+  - `src/sim/` — deterministic simulation. **No Phaser, no DOM, no floats in state, no Math.random, no clocks.**
+  - `src/view/` — drawing only (Phaser Graphics/Text); reads the sim, never writes to it. Floats are fine.
+  - `src/input/` — keyboard/gamepad/touch → `InputBits`, plus the CPU opponent (`InputSource`)
+  - `src/scenes/` — Phaser scenes: menu → schedule → chores → match (fixed 60 Hz step loops)
+  - `tests/` — Vitest suites (`*.test.ts`)
+  - `tools/screenshots.ts` — opens the built game in headless Chrome and saves PNGs
+- `server/` — Node.js lobby + WebRTC signaling (room codes), `ws` only. TypeScript run
+  directly by Node ≥ 22.18 (type stripping): no build step.
+- `shared/` — protocol types and constants used by both client and server.
+
+## Commands
+
+```bash
+npm install                 # once, from the repo root
+npm run dev                 # game at http://localhost:5173 (also on your LAN, for phones)
+npm test                    # client (Vitest) + server (node --test)
+npm run typecheck
+npm run build               # client/dist: static files, host anywhere
+npm run server              # lobby on PORT=8080, ALLOWED_ORIGINS=comma,list
+npm run build && node client/tools/screenshots.ts /tmp/shots   # visual check (needs Chrome)
+```
+
+URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
+
+## Simulation rules (rollback netcode depends on these)
+
+1. `MatchSim.step(in0, in1)` advances exactly one 60 Hz frame. Inputs are `InputBits` ints.
+2. Integers only. Positions are in sim units: `U` (100) units = 1 px.
+   Divide with `div(a, b)` (truncates toward zero), never bare `/`.
+   `tests/determinism.test.ts` checks that every number in the state is an integer.
+3. Every field that changes during a match must be in `saveState()`. For `Fighter`,
+   add it to `FighterData` and `save()`. Determinism tests must stay green.
+4. Iterate in fixed order (player 0 then 1). Resolve simultaneous hits after checking both.
+5. `sim.events` is cosmetic output for the view (sparks, banners). Never read it back in the sim.
+6. Move data lives in `fighter-defs.ts` (pixels and frames, readable by humans).
+   Change balance there, not in code.
+7. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
+   server can import it directly later (e.g. to validate matches).
+
+## The day (game loop before the fight)
+
+1. **Schedule** (`sim/schedule.ts`): 8 in-game hours (every 3 h). Players take turns proposing;
+   the other accepts or counters. After 3 rejections the hour is random (seeded).
+   Each fighter has its own buff/debuff per hour (`hours` in `fighter-defs.ts`).
+2. **Chores** (`sim/chores.ts`): 3 random of 6 mini-games, both players race on the same seed.
+   Once one finishes, the other has `RUSH_FRAMES` left. `input/chore-bot.ts` plays them (CPU, tests).
+3. **Rage**: faster per chore = more starting rage (`choresResult`). Rage only decays in the fight
+   (`RAGE_DECAY`), full rage = +50% damage, given once at the match start.
+4. **Head start**: whoever finished all chores first strikes first; the other is `winded`
+   (ignores input) for `HEADSTART_FRAMES` of round 1.
+
+`MatchSim(c1, c2, { rage, slot, first })` takes all of it. `?demo=1&day=1` runs the day with CPUs.
+
+## Online
+
+- `src/net/rollback.ts` — `RollbackSession`: input delay 2, prediction (repeat last input),
+  rewind with saveState/loadState, max 10 frames ahead, re-sends unacked inputs. Pure logic, tested
+  with a fake lossy network in `tests/rollback.test.ts`.
+- `src/net/net-client.ts` — one WebSocket to the lobby server. Server URL: `?server=wss://…`,
+  else `VITE_SERVER_URL` at build time, else the page's own host (dev on :5173 → :8080).
+- Hosting: `render.yaml` — one free Render web service builds the client and runs
+  `server/src/index.ts` with `STATIC_DIR=client/dist`, so the lobby also serves the game.
+- `src/net/peer-msg.ts` — client↔client messages, sent through the server's `relay`. Every
+  game message carries `g` (the game seed) so late packets from an earlier game are dropped.
+- Online day: schedule actions are sent as `sch`; each player runs only their own chore and
+  sends progress + final time (`chore`); the fight runs on rollback and both sides compare
+  state hashes every 30 frames (`sum`) to detect desyncs.
+- `node client/tools/online-e2e.ts fight|day` (after `npm run build`) starts the server and two
+  headless browsers, plays online and fails on any desync.
+
+## Conventions
+
+- Small PRs, each with tests for new sim behavior. Run `npm test` and `npm run typecheck` before pushing.
+- Keep the view replaceable: real skeletal art should only touch `src/view/`.
+- Numpad notation for directions in code and docs (6 = forward, 2 = down, 236 = quarter circle forward).
+- Keys are read by `KeyboardEvent.code` (physical keys), so a Ukrainian layout still works.
+
+## Roadmap (phase 1 → 2)
+
+- [x] Deterministic sim: walk, jump, crouch, normals, chains, specials, throws, rounds
+- [x] Two fighters: Glorp (rubber jelly brawler), Zix (three-eyed teleporter, projectile)
+- [x] Local play: 2 players on one device, vs CPU, touch controls
+- [x] Lobby server with room codes + signaling relay
+- [x] Port from Godot to Phaser 4 + TypeScript (history: the Godot version is in git before this)
+- [x] The day: schedule haggling with hour buffs, chore mini-games, rage meter, head start
+- [x] Lobby client screen (create / join by code), online day and fight over the server relay
+- [x] Rollback netcode (input delay 2 frames, predict, rewind with saveState/loadState)
+- [ ] WebRTC data channel (direct connection, server relay as fallback)
+- [ ] Hosted on Render's free tier (render.yaml ready; owner connects the repo in Render)
+- [ ] Real art (skeletal cutout animation), sounds, stage

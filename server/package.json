@@ -1,0 +1,24 @@
+{
+  "name": "weirdo-clash-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lobby + WebRTC signaling server for Weirdo Clash: room codes, relays offers/answers/ICE and, as a fallback, game inputs.",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.3"
+  }
+}

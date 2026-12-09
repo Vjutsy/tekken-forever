@@ -1,0 +1,17 @@
+# Render blueprint: one free web service runs the lobby AND serves the built game,
+# so the game and its server share one address (no extra settings).
+# In Render: New → Blueprint → pick this repository → Apply.
+services:
+  - type: web
+    name: weirdo-clash
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/src/index.ts
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: STATIC_DIR
+        value: client/dist
