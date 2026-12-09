@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHORE_IDS, CHORE_LIMIT, CHORES_PER_MATCH, Dishes, Socks, Trash, Bed, Plants,
+  CHORE_IDS, CHORE_LIMIT, CHORES_PER_MATCH, Dishes, Sweep, Papers, Plants,
   ChoreRace, RUSH_FRAMES, choreRage, choresResult, cpuChoreFrames, makeChore, pickChores, type Chore,
 } from '../src/sim/chores.ts';
-import { H, L, LEFT, RIGHT, UP, DOWN } from '../src/sim/input-bits.ts';
+import { H, L, LEFT, RIGHT } from '../src/sim/input-bits.ts';
 import { RAGE_MAX } from '../src/sim/match-sim.ts';
 import { ChoreBot } from '../src/input/chore-bot.ts';
 
@@ -35,7 +35,7 @@ describe('chores', () => {
   });
 
   it('idle player runs out of time', () => {
-    const c = makeChore('socks', 1);
+    const c = makeChore('sweep', 1);
     for (let i = 0; i < CHORE_LIMIT + 10; i++) c.step(0);
     expect(c.failed).toBe(true);
     expect(c.done).toBe(false);
@@ -51,37 +51,37 @@ describe('chores', () => {
     expect(c.scrubs).toBe(2);
   });
 
-  it('socks: wrong basket freezes the player', () => {
-    const c = new Socks(3);
-    tap(c, c.colors[0] === 0 ? RIGHT : LEFT);
+  it('sweep: only alternating ← and → sweep', () => {
+    const c = new Sweep(1);
+    tap(c, LEFT);
+    tap(c, LEFT);
+    expect(c.sweeps).toBe(1);
+    tap(c, RIGHT);
+    expect(c.sweeps).toBe(2);
+    tap(c, L); // buttons do nothing here
+    expect(c.sweeps).toBe(2);
+  });
+
+  it('papers: stamping off the sheet is a miss and freezes', () => {
+    const c = new Papers(1);
+    while (Math.abs(c.pos - Papers.TARGET) < 300) c.step(0);
+    tap(c, L);
+    expect(c.sheets).toBe(0);
     expect(c.mistakes).toBe(1);
     expect(c.penalty).toBeGreaterThan(0);
-    const right = c.colors[0] === 0 ? LEFT : RIGHT;
-    tap(c, right); // ignored while frozen
-    expect(c.index).toBe(0);
   });
 
-  it('trash: pressing far from the bag is a miss', () => {
-    const c = new Trash(1);
-    while (Math.abs(c.pos - Trash.TARGET) < 300) c.step(0);
+  it('papers: stamping over the sheet counts it', () => {
+    const c = new Papers(1);
+    while (Math.abs(c.pos - Papers.TARGET) > 10) c.step(0);
     tap(c, L);
-    expect(c.bags).toBe(0);
-    expect(c.mistakes).toBe(1);
-  });
-
-  it('bed: a wrong arrow restarts the sequence', () => {
-    const c = new Bed(2);
-    tap(c, c.seqs[0][0]);
-    expect(c.index).toBe(1);
-    const wrong = [UP, DOWN, LEFT, RIGHT].find((d) => d !== c.seqs[0][1])!;
-    tap(c, wrong);
-    expect(c.index).toBe(0);
+    expect(c.sheets).toBe(1);
   });
 
   it('plants: overflow spills the water', () => {
     const c = new Plants(1);
     for (let i = 0; i < 1000 / Plants.FILL + 5; i++) c.step(L);
-    expect(c.plant).toBe(0);
+    expect(c.grown).toBe(0);
     expect(c.mistakes).toBeGreaterThan(0);
   });
 
@@ -95,8 +95,8 @@ describe('chores', () => {
   });
 
   it('CPU time is seeded and reasonable', () => {
-    const t = cpuChoreFrames('bed', 4);
-    expect(t).toBe(cpuChoreFrames('bed', 4));
+    const t = cpuChoreFrames('papers', 4);
+    expect(t).toBe(cpuChoreFrames('papers', 4));
     expect(t).toBeLessThan(CHORE_LIMIT);
   });
 });
@@ -123,7 +123,7 @@ describe('chores → rage', () => {
 
 describe('chore race', () => {
   it('after one finishes, the other has a few seconds left', () => {
-    const r = new ChoreRace('socks', 3);
+    const r = new ChoreRace('sweep', 3);
     const bot = new ChoreBot(3, 1);
     while (!r.over) r.step(bot.read(r.c[0]), 0);
     expect(r.time(0)).not.toBeNull();
@@ -132,7 +132,7 @@ describe('chore race', () => {
   });
 
   it('two bots race and both finish', () => {
-    const r = new ChoreRace('bed', 8);
+    const r = new ChoreRace('dishes', 8);
     const a = new ChoreBot(3, 1);
     const b = new ChoreBot(5, 2);
     while (!r.over) r.step(a.read(r.c[0]), b.read(r.c[1]));

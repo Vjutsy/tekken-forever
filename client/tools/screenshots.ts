@@ -8,7 +8,9 @@ import { chromium } from 'playwright-core';
 
 const dist = resolve(import.meta.dirname, '../dist');
 const out = resolve(process.argv[2] ?? '/tmp/shots');
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES: Record<string, string> = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+};
 
 const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://x').pathname;
