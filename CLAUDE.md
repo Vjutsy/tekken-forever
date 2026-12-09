@@ -53,7 +53,9 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 (The owner removed the schedule / fight-hour step and hour buffs on 2026-12-09: it got in the way.
 Don't bring it back unless asked; it is in git history.)
 
-1. **Chores** (`sim/chores.ts`): 3 random of 6 mini-games, both players race on the same seed.
+1. **Chores** (`sim/chores.ts`): 3 random of the owner's 4 (dishes, sweep, papers, plants), both players race on the same seed.
+   Art: `src/assets/chores/*.svg` from the design canvas (layers bg, back, frame fN, front; viewBox
+   -190 -240 420 260), stacked by `view/chore-view.ts`; the design thread can regenerate them.
    Once one finishes, the other has `RUSH_FRAMES` left. `input/chore-bot.ts` plays them (CPU, tests).
 2. **Rage**: faster per chore = more starting rage (`choresResult`). Rage only decays in the fight
    (`RAGE_DECAY`), full rage = +50% damage, given once at the match start.
