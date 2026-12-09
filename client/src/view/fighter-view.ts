@@ -52,8 +52,10 @@ export class FighterView {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly shadow: Phaser.GameObjects.Graphics;
   private readonly pen: Pen;
+  /** Draw somewhere else than the sim position (menu portraits): feet at (x, y), scaled. */
+  at: { x: number; y: number; s: number; facing: number } | null = null;
 
-  constructor(scene: Phaser.Scene, private readonly sim: MatchSim, private readonly idx: number) {
+  constructor(scene: Phaser.Scene, private sim: MatchSim, private readonly idx: number) {
     this.shadow = scene.add.graphics();
     this.g = scene.add.graphics();
     this.pen = new Pen(this.g);
@@ -65,12 +67,17 @@ export class FighterView {
     const hpx = me.y / 100;
     // Shadow stays on the floor.
     const s = clampf(1 - hpx / 400, 0.4, 1);
-    this.shadow.clear().fillStyle(0x000000, 0.35).fillEllipse(x, GROUND_Y, 92 * s, 14 * s, 16);
-
+    this.shadow.clear();
     const g = this.g;
     g.clear();
-    g.setPosition(x, GROUND_Y - hpx);
-    g.setScale(me.facing, 1);
+    if (this.at) {
+      g.setPosition(this.at.x, this.at.y);
+      g.setScale(this.at.facing * this.at.s, this.at.s);
+    } else {
+      this.shadow.fillStyle(0x000000, 0.35).fillEllipse(x, GROUND_Y, 92 * s, 14 * s, 16);
+      g.setPosition(x, GROUND_Y - hpx);
+      g.setScale(me.facing, 1);
+    }
     const pal = PALETTES[me.charId];
     const pose = this.pose(me);
     const flash = me.state === S.HITSTUN && me.sf < 3 ? 1.6 : 1;
@@ -80,6 +87,11 @@ export class FighterView {
     if (me.charId === 'glorp') this.drawGlorp(pal, pose, flash);
     else this.drawZix(pal, pose, flash);
     g.restore();
+  }
+
+  /** Switch to another sim (menu: a new fighter was picked). */
+  setSim(sim: MatchSim): void {
+    this.sim = sim;
   }
 
   setDepth(d: number): void {

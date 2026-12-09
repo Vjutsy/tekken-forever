@@ -2,6 +2,8 @@
 import Phaser from 'phaser';
 import { ORDER, getDef } from '../sim/fighter-defs.ts';
 import { keys } from '../input/keyboard.ts';
+import { MatchSim } from '../sim/match-sim.ts';
+import { FighterView } from '../view/fighter-view.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import { sfx } from '../view/sfx.ts';
@@ -21,67 +23,127 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     const W = this.scale.width;
+    const H = this.scale.height;
     this.touch = this.touch || this.sys.game.device.input.touch;
     this.cameras.main.setBackgroundColor(0x1b0d33);
-    this.add.text(W / 2, 90, 'TEKKEN FOREVER', {
-      fontFamily: FONT, fontSize: '80px', color: '#ffe066', fontStyle: 'bold',
-    }).setOrigin(0.5).setStroke('#2a0b4a', 12);
-    this.add.text(W / 2, 160, 'Бійка космічних диваків', {
-      fontFamily: FONT, fontSize: '24px', color: '#d8c8ff',
-    }).setOrigin(0.5);
+    this.drawBackdrop(W, H);
 
-    const pickers = [0, 1].map((i) =>
-      button(this, W / 2 + (i === 0 ? -240 : 240), 260, 450, 100, '', () => this.cycle(i), { size: 24 }),
-    );
+    // title: tilted sticker letters with a hard shadow
+    const title = (dx: number, dy: number, color: string) => this.add.text(W / 2 + dx, 72 + dy, 'TEKKEN FOREVER', {
+      fontFamily: FONT, fontSize: '84px', color, fontStyle: 'bold',
+    }).setOrigin(0.5).setAngle(-3).setStroke('#141414', 14);
+    title(7, 7, '#141414');
+    title(0, 0, '#ffe066');
+    this.add.text(W / 2, 134, 'Бійка космічних диваків', {
+      fontFamily: FONT, fontSize: '22px', color: '#e8dcff', fontStyle: 'bold',
+    }).setOrigin(0.5).setStroke('#141414', 5);
+
+    // fighter cards, each with a live idle fighter and arrows to switch
+    const sim = new MatchSim(ORDER[this.picks[0]], ORDER[this.picks[1]]);
+    const cardX = [195, W - 195];
+    const views: FighterView[] = [];
+    const names: Phaser.GameObjects.Text[] = [];
+    const tags: Phaser.GameObjects.Text[] = [];
+    const g = this.add.graphics();
+    for (let i = 0; i < 2; i++) {
+      const cx = cardX[i];
+      this.add.text(cx, 200, `ГРАВЕЦЬ ${i + 1}`, { fontFamily: FONT, fontSize: '17px', color: '#ffe066', fontStyle: 'bold' })
+        .setOrigin(0.5);
+      g.fillStyle(0x000000, 1).fillRoundedRect(cx - 135 + 7, 225 + 7, 270, 290, 22);
+      g.fillStyle(0x24123f, 1).fillRoundedRect(cx - 135, 225, 270, 290, 22);
+      g.lineStyle(5, 0x141414, 1).strokeRoundedRect(cx - 135, 225, 270, 290, 22);
+      const fv = new FighterView(this, sim, i);
+      fv.at = { x: cx, y: 500, s: 1.15, facing: i === 0 ? 1 : -1 };
+      views.push(fv);
+      names.push(this.add.text(cx, 556, '', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', fontStyle: 'bold' })
+        .setOrigin(0.5).setStroke('#141414', 6));
+      tags.push(this.add.text(cx, 598, '', { fontFamily: FONT, fontSize: '16px', color: '#d8c8ff' }).setOrigin(0.5));
+      button(this, cx - 110, 556, 46, 46, '<', () => this.cycle(i, -1), { size: 24, fill: 0xffe066 });
+      button(this, cx + 110, 556, 46, 46, '>', () => this.cycle(i, 1), { size: 24, fill: 0xffe066 });
+    }
+    let sims = sim;
     const refresh = () => {
+      sims = new MatchSim(ORDER[this.picks[0]], ORDER[this.picks[1]]);
       for (let i = 0; i < 2; i++) {
         const d = getDef(ORDER[this.picks[i]]);
-        pickers[i].setLabel(`Гравець ${i + 1}: ${d.name}\n${d.tagline}`);
+        names[i].setText(d.name);
+        tags[i].setText(d.tagline);
+        views[i].setSim(sims);
       }
     };
-    this.cycle = (i: number) => {
-      this.picks[i] = (this.picks[i] + 1) % ORDER.length;
+    this.cycle = (i: number, step: number) => {
+      this.picks[i] = (this.picks[i] + step + ORDER.length) % ORDER.length;
       refresh();
     };
     refresh();
+    // idle animation: step the menu sim without input
+    this.events.on('update', () => {
+      sims.frame += 1;
+      for (const v of views) v.update();
+    });
 
-    button(this, W / 2, 335, 560, 62, "Проти комп'ютера  (1)", () => this.start(true), { size: 27 });
-    button(this, W / 2, 407, 560, 62, 'Вдвох на одному пристрої  (2)', () => this.start(false), { size: 27 });
-    button(this, W / 2, 479, 560, 62, 'Онлайн: з різних пристроїв  (3)', () => this.online(), { size: 27, fill: 0x4a2a10 });
-    const dayBtn = button(this, W / 2 - 145, 560, 270, 56, '', () => {
+    button(this, W / 2, 268, 436, 62, "Проти комп'ютера", () => this.start(true), { size: 25, fill: 0xffe066 });
+    button(this, W / 2, 348, 436, 62, 'Удвох на одному пристрої', () => this.start(false), { size: 25, fill: 0x7ce35a });
+    button(this, W / 2, 428, 436, 62, 'Онлайн: з різних пристроїв', () => this.online(), { size: 25, fill: 0xffa23a });
+    const dayBtn = button(this, W / 2 - 118, 510, 228, 50, '', () => {
       this.day = !this.day;
       dayLabel();
-    }, { size: 19, fill: 0x2c1450 });
-    const dayLabel = () => dayBtn.setLabel(this.day ? 'Повний день:\nсправи, бій' : 'Тільки бій');
+    }, { size: 16 });
+    const dayLabel = () => dayBtn.setLabel(this.day ? 'Режим: справи → бій' : 'Режим: тільки бій');
     dayLabel();
-    const touchBtn = button(this, W / 2 + 145, 560, 270, 56, '', () => {
+    const touchBtn = button(this, W / 2 + 118, 510, 228, 50, '', () => {
       this.touch = !this.touch;
       touchLabel();
-    }, { size: 19, fill: 0x2c1450 });
+    }, { size: 16 });
     const touchLabel = () => touchBtn.setLabel(`Сенсорні кнопки: ${this.touch ? 'так' : 'ні'}`);
     touchLabel();
-    const soundBtn = button(this, W - 95, 40, 160, 48, '', () => {
+    const soundBtn = button(this, W - 68, 52, 64, 56, '', () => {
       sfx.setMuted(!sfx.muted);
       soundLabel();
-    }, { size: 19, fill: 0x2c1450 });
-    const soundLabel = () => soundBtn.setLabel(`Звук: ${sfx.muted ? 'вимк.' : 'увімк.'}`);
+    }, { size: 15, fill: 0xffe066 });
+    const soundLabel = () => soundBtn.setLabel(sfx.muted ? 'Звук\nвимк.' : 'Звук\nувімк.');
     soundLabel();
 
-    this.add.text(W / 2, 668, [
-      'Гравець 1: WASD, J — легкий, K — сильний   ·   Гравець 2: стрілки, «,» — легкий, «.» — сильний',
-      'Геймпад: A/X — легкий, B/Y — сильний   ·   F1 — хітбокси   ·   Esc — меню',
-      'Спецприйоми: ↓↘→ + удар, →↓↘ + удар, ↓↙← + удар   ·   Кидок: впритул → або ← + сильний',
-    ].join('\n'), { fontFamily: FONT, fontSize: '16px', color: '#ffffffb3', align: 'center', lineSpacing: 6 }).setOrigin(0.5);
+    this.add.text(W / 2, 672, [
+      'Гравець 1: WASD, J — легкий, K — сильний  •  Гравець 2: стрілки, «,» — легкий, «.» — сильний',
+      'Спецприйоми: ↓↘→ + удар, →↓↘ + удар, ↓↙← + удар  •  Кидок: впритул → або ← + сильний  •  1, 2, 3 — режими',
+    ].join('\n'), { fontFamily: FONT, fontSize: '15px', color: '#ffffff99', align: 'center', lineSpacing: 6 }).setOrigin(0.5);
 
     const off = keys().onPress((code) => {
       if (code === 'Digit1' || code === 'Numpad1' || code === 'Enter') this.start(true);
       else if (code === 'Digit2') this.start(false);
       else if (code === 'Digit3') this.online();
     });
-    this.events.once('shutdown', off);
+    this.events.once('shutdown', () => {
+      off();
+      this.events.off('update');
+    });
   }
 
-  private cycle = (_i: number): void => {};
+  /** Sunburst rays and a few stars, like the design's title screen. */
+  private drawBackdrop(W: number, H: number): void {
+    const g = this.add.graphics();
+    const cx = W / 2;
+    const cy = H * 0.62;
+    const R = 1400;
+    const n = 28;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2;
+      const a1 = ((k + 0.5) / n) * Math.PI * 2;
+      g.fillStyle(0x24123f, 1).fillTriangle(cx, cy, cx + Math.cos(a0) * R, cy + Math.sin(a0) * R,
+        cx + Math.cos(a1) * R, cy + Math.sin(a1) * R);
+    }
+    g.lineStyle(3, 0x120822, 0.9);
+    for (let k = 0; k < n * 2; k++) {
+      const a = (k / (n * 2)) * Math.PI * 2;
+      g.lineBetween(cx, cy, cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+    }
+    for (const [x, y] of [[90, 60], [240, 140], [420, 40], [880, 120], [1180, 90], [1230, 470], [60, 420]]) {
+      g.fillStyle(0xffe066, 1).fillCircle(x, y, 3);
+    }
+  }
+
+  private cycle = (_i: number, _step: number): void => {};
 
   private online(room?: string): void {
     const cfg: LobbyConfig = { char: ORDER[this.picks[0]], touch: this.touch, day: this.day, code: room };

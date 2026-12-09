@@ -382,7 +382,7 @@ export class ChoresScene extends Phaser.Scene {
     const firstTxt = res.first < 0 ? 'Нічия у справах: ніхто не має форри.'
       : `${names[res.first]} впорався першим і б'є першим: ${names[1 - res.first]} ще задихається 1,5 с!`;
     txt(640, y2 + 200, firstTxt, 24, '#ffe066', true).setOrigin(0.5, 0);
-    add(button(this, 640, 650, 360, 76, "До бою!  (J / Enter)", () => this.toFight(), { size: 28 }).container);
+    add(button(this, 640, 650, 360, 76, "До бою!  (J / Enter)", () => this.toFight(), { size: 28, fill: 0xffe066 }).container);
   }
 
   private toFight(): void {
