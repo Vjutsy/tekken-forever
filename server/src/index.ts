@@ -10,5 +10,5 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
 const staticDir = process.env.STATIC_DIR || undefined;
 const { port: actual } = await startServer({ port, allowedOrigins, staticDir });
 if (staticDir) console.log(`Serving the game from ${staticDir}`);
-console.log(`Weirdo Clash lobby listening on :${actual}` +
+console.log(`Tekken Forever lobby listening on :${actual}` +
   (allowedOrigins.length ? ` (origins: ${allowedOrigins.join(', ')})` : ' (any origin)'));

@@ -23,10 +23,10 @@ export class MenuScene extends Phaser.Scene {
     const W = this.scale.width;
     this.touch = this.touch || this.sys.game.device.input.touch;
     this.cameras.main.setBackgroundColor(0x1b0d33);
-    this.add.text(W / 2, 90, 'WEIRDO CLASH', {
+    this.add.text(W / 2, 90, 'TEKKEN FOREVER', {
       fontFamily: FONT, fontSize: '80px', color: '#ffe066', fontStyle: 'bold',
     }).setOrigin(0.5).setStroke('#2a0b4a', 12);
-    this.add.text(W / 2, 160, 'Бійка космічних диваків · робоча назва', {
+    this.add.text(W / 2, 160, 'Бійка космічних диваків', {
       fontFamily: FONT, fontSize: '24px', color: '#d8c8ff',
     }).setOrigin(0.5);
 
