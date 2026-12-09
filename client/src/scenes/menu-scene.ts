@@ -4,6 +4,7 @@ import { ORDER, getDef } from '../sim/fighter-defs.ts';
 import { keys } from '../input/keyboard.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
+import { sfx } from '../view/sfx.ts';
 import type { MatchConfig } from './match-scene.ts';
 import type { DayConfig } from './flow.ts';
 import type { LobbyConfig } from './lobby-scene.ts';
@@ -22,10 +23,10 @@ export class MenuScene extends Phaser.Scene {
     const W = this.scale.width;
     this.touch = this.touch || this.sys.game.device.input.touch;
     this.cameras.main.setBackgroundColor(0x1b0d33);
-    this.add.text(W / 2, 90, 'WEIRDO CLASH', {
+    this.add.text(W / 2, 90, 'TEKKEN FOREVER', {
       fontFamily: FONT, fontSize: '80px', color: '#ffe066', fontStyle: 'bold',
     }).setOrigin(0.5).setStroke('#2a0b4a', 12);
-    this.add.text(W / 2, 160, 'Бійка космічних диваків · робоча назва', {
+    this.add.text(W / 2, 160, 'Бійка космічних диваків', {
       fontFamily: FONT, fontSize: '24px', color: '#d8c8ff',
     }).setOrigin(0.5);
 
@@ -59,6 +60,12 @@ export class MenuScene extends Phaser.Scene {
     }, { size: 19, fill: 0x2c1450 });
     const touchLabel = () => touchBtn.setLabel(`Сенсорні кнопки: ${this.touch ? 'так' : 'ні'}`);
     touchLabel();
+    const soundBtn = button(this, W - 95, 40, 160, 48, '', () => {
+      sfx.setMuted(!sfx.muted);
+      soundLabel();
+    }, { size: 19, fill: 0x2c1450 });
+    const soundLabel = () => soundBtn.setLabel(`Звук: ${sfx.muted ? 'вимк.' : 'увімк.'}`);
+    soundLabel();
 
     this.add.text(W / 2, 668, [
       'Гравець 1: WASD, J — легкий, K — сильний   ·   Гравець 2: стрілки, «,» — легкий, «.» — сильний',

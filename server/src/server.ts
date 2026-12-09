@@ -91,7 +91,7 @@ export function startServer({
     }
     if (root && req.method === 'GET' && (await serveStatic(root, req.url ?? '/', res))) return;
     res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end('Weirdo Clash lobby. Connect with WebSocket.\n');
+    res.end('Tekken Forever lobby. Connect with WebSocket.\n');
   });
 
   const wss = new WebSocketServer({

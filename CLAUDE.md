@@ -1,7 +1,7 @@
-# Weirdo Clash — notes for AI assistants
+# Tekken Forever — notes for AI assistants
 
 Original 2D arcade fighter (1v1, online across devices) with comic alien weirdos.
-Working title; no characters, names or art from existing shows or games.
+Title chosen by the owner (a parody name). No characters, names or art from existing shows or games.
 
 The owner reviews and merges every PR. They write in Ukrainian: PR descriptions,
 README and in-game text are in Ukrainian; code, comments and this file in English.

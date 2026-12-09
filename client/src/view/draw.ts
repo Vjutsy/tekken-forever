@@ -39,8 +39,43 @@ export function mul(c: number, k: number): number {
   return k === 1 ? c : rgb(ch(c, 16) * k, ch(c, 8) * k, ch(c, 0) * k);
 }
 
+/** Cartoon ink: the outline color and width of every outlined shape. */
+export const INK = 0x16081a;
+export const OUTLINE = 4;
+
 export class Pen {
   constructor(public g: Phaser.GameObjects.Graphics) {}
+
+  // Outlined shapes: ink underneath, a little bigger, then the fill on top.
+  oCircle(c: V, r: number, col: number, w = OUTLINE): void {
+    this.circle(c, r + w, INK);
+    this.circle(c, r, col);
+  }
+
+  oEllipse(c: V, rx: number, ry: number, col: number, w = OUTLINE): void {
+    this.ellipse(c, rx + w, ry + w, INK);
+    this.ellipse(c, rx, ry, col);
+  }
+
+  /** A thick rounded stroke with an ink edge (limbs, stalks). */
+  oLine(a: V, b: V, col: number, width: number, w = OUTLINE): void {
+    this.line(a, b, INK, width + w * 2);
+    this.circle(a, width / 2 + w, INK);
+    this.circle(b, width / 2 + w, INK);
+    this.line(a, b, col, width);
+    this.circle(a, width / 2, col);
+    this.circle(b, width / 2, col);
+  }
+
+  oRect(x: number, y: number, w: number, h: number, col: number, ow = OUTLINE): void {
+    this.rect(x - ow, y - ow, w + ow * 2, h + ow * 2, INK);
+    this.rect(x, y, w, h, col);
+  }
+
+  oTri(a: V, b: V, c: V, col: number): void {
+    this.tri(a, b, c, col);
+    this.g.lineStyle(OUTLINE, INK, 1).strokeTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+  }
 
   circle(c: V, r: number, col: number, alpha = 1): void {
     this.g.fillStyle(col, alpha).fillCircle(c.x, c.y, r);

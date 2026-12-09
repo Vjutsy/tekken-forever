@@ -1,8 +1,8 @@
 {
-  "name": "weirdo-clash-server",
+  "name": "tekken-forever-server",
   "version": "0.1.0",
   "private": true,
-  "description": "Lobby + WebRTC signaling server for Weirdo Clash: room codes, relays offers/answers/ICE and, as a fallback, game inputs.",
+  "description": "Lobby + WebRTC signaling server for Tekken Forever: room codes, relays offers/answers/ICE and, as a fallback, game inputs.",
   "type": "module",
   "main": "src/index.ts",
   "engines": {

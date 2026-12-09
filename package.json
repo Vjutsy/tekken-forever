@@ -1,5 +1,5 @@
 {
-  "name": "weirdo-clash",
+  "name": "tekken-forever",
   "private": true,
   "type": "module",
   "workspaces": ["shared", "client", "server"],

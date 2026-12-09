@@ -3,7 +3,7 @@
 # In Render: New → Blueprint → pick this repository → Apply.
 services:
   - type: web
-    name: weirdo-clash
+    name: tekken-forever
     runtime: node
     plan: free
     buildCommand: npm ci --include=dev && npm run build
