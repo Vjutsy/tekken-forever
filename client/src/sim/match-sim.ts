@@ -36,12 +36,10 @@ export const RAGE_DECAY = 2;
 /** Whoever finished the chores first strikes first: the other is winded this long in round 1. */
 export const HEADSTART_FRAMES = 90;
 
-/** Setup for one match, decided before the fight (chores, schedule). */
+/** Setup for one match, decided before the fight (chores). */
 export interface MatchOptions {
   /** starting rage of each player, 0..RAGE_MAX */
   rage?: readonly [number, number];
-  /** schedule slot of the fight (0..7): picks each fighter's hour buff */
-  slot?: number;
   /** player who finished the chores first (gets a head start), -1/undefined = nobody */
   first?: number;
 }
@@ -119,8 +117,7 @@ export class MatchSim {
     this.f = [new Fighter(c1), new Fighter(c2)];
     for (let i = 0; i < 2; i++) {
       const me = this.f[i];
-      if (opts.slot !== undefined) me.buff = me.def.hours[opts.slot];
-      me.rage = clamp((opts.rage?.[i] ?? 0) + (me.buff.rage ?? 0), 0, RAGE_MAX);
+      me.rage = clamp(opts.rage?.[i] ?? 0, 0, RAGE_MAX);
       if (opts.first === 1 - i) me.winded = HEADSTART_FRAMES;
     }
     this.resetRound();
@@ -309,10 +306,10 @@ export class MatchSim {
       me.vx = 0;
       this.setState(me, S.CROUCH);
     } else if (d === 6) {
-      me.vx = this.walk(me, me.def.walk_f) * me.facing;
+      me.vx = me.def.walk_f * me.facing;
       this.setState(me, S.WALK_F);
     } else if (d === 4) {
-      me.vx = -this.walk(me, me.def.walk_b) * me.facing;
+      me.vx = -me.def.walk_b * me.facing;
       this.setState(me, S.WALK_B);
     } else {
       me.vx = 0;
@@ -443,7 +440,7 @@ export class MatchSim {
         dirx = -me.facing;
       }
       op.x = clamp(op.x, STAGE_L, STAGE_R);
-      this.damage(op, this.hitDamage(me, op, THROW_DMG));
+      this.damage(op, this.rageDamage(me, THROW_DMG));
       if (op.health > 0) {
         op.state = S.AIR_HIT;
         op.sf = 0;
@@ -624,13 +621,13 @@ export class MatchSim {
       d.stun = p.blockstun;
       d.vx = 0;
       d.slide = dirx * push;
-      if (p.special || !melee) this.damage(d, this.hitDamage(a, d, div(p.dmg, 8)));
+      if (p.special || !melee) this.damage(d, this.rageDamage(a, div(p.dmg, 8)));
       this.hitstop = HITSTOP_BLOCK;
       this.events.push({ type: 'block', who: ai, x: d.x - dirx * 30 * U, y: hbY });
     } else {
       d.combo += 1;
       const scale = Math.max(MIN_SCALING, 100 - 12 * (d.combo - 1));
-      this.damage(d, this.hitDamage(a, d, div(p.dmg * scale, 100)));
+      this.damage(d, this.rageDamage(a, div(p.dmg * scale, 100)));
       let launch = p.launch;
       if (d.health <= 0) {
         // damage() already set KO
@@ -655,17 +652,6 @@ export class MatchSim {
     if (melee && (d.x <= STAGE_L + 20 * U || d.x >= STAGE_R - 20 * U)) {
       a.slide = div(-dirx * push, 2);
     }
-  }
-
-  /** Walk speed after the hour buff. */
-  private walk(me: Fighter, base: number): number {
-    return div(base * (100 + (me.buff.speed ?? 0)), 100);
-  }
-
-  /** Damage after rage and both fighters' hour buffs. */
-  hitDamage(a: Fighter, d: Fighter, amount: number): number {
-    const raged = this.rageDamage(a, amount);
-    return div(raged * (100 + (a.buff.dmg ?? 0)) * (100 - (d.buff.def ?? 0)), 10000);
   }
 
   /** Damage after the attacker's rage bonus. */

@@ -12,15 +12,8 @@ interface Spark {
   kind: string;
 }
 
-/** Sky colors for an in-game hour (schedule slot): night, dawn, day, dusk. */
-function skyFor(slot: number | undefined): { top: number; low: number; night: boolean } {
-  switch (slot) {
-    case 2: return { top: 0x3a6fd8, low: 0xffa27a, night: false }; // 6:00 dawn
-    case 3: case 4: case 5: return { top: 0x2fa6e8, low: 0x9fe8ff, night: false };
-    case 6: return { top: 0x5a2a8a, low: 0xff7a4a, night: false }; // 18:00 dusk
-    default: return { top: 0x120726, low: 0x3a1660, night: true };
-  }
-}
+/** Daytime sky over the alien city. */
+const SKY = { top: 0x2fa6e8, low: 0x9fe8ff, night: false };
 
 interface Building {
   x: number;
@@ -41,12 +34,12 @@ export class StageView {
   private readonly overlay: Pen;
   private readonly night: boolean;
 
-  constructor(scene: Phaser.Scene, private readonly sim: MatchSim, slot?: number) {
+  constructor(scene: Phaser.Scene, private readonly sim: MatchSim) {
     const rng = new Rng(42);
     for (let i = 0; i < 80; i++) {
       this.stars.push({ x: rng.int(0, 1280), y: rng.int(0, 400), r: 1 + rng.int(0, 150) / 100 });
     }
-    const sky = skyFor(slot);
+    const sky = SKY;
     this.night = sky.night;
     this.buildings = this.layout(rng, sky.top);
     const bg = new Pen(scene.add.graphics().setDepth(-10));

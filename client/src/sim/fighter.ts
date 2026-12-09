@@ -2,7 +2,7 @@
 // deterministic and can be saved/restored for rollback. Logic lives in MatchSim;
 // this class only holds data.
 import { DIR_MASK, DOWN } from './input-bits.ts';
-import { getDef, type FighterDef, type HourBuff, type MoveDef } from './fighter-defs.ts';
+import { getDef, type FighterDef, type MoveDef } from './fighter-defs.ts';
 
 export const S = {
   IDLE: 0, WALK_F: 1, WALK_B: 2, CROUCH: 3, PREJUMP: 4, JUMP: 5, ATTACK: 6, LAND: 7,
@@ -51,8 +51,6 @@ const ACTIONABLE: readonly FighterState[] = [S.IDLE, S.WALK_F, S.WALK_B, S.CROUC
 export class Fighter implements FighterData {
   readonly def: FighterDef;
   readonly charId: string;
-  /** Hour buff for this match. Fixed before the fight, so not part of the saved state. */
-  buff: HourBuff = { label: '' };
 
   x = 0;
   y = 0;

@@ -10,8 +10,6 @@ export type PeerMsg =
   | { k: 'hello'; char: string }
   /** host → guest: start a day or a fight */
   | { k: 'start'; c1: string; c2: string; seed: number; day: boolean }
-  /** schedule action: propose / accept / counter */
-  | { k: 'sch'; g: number; a: 'p' | 'a' | 'c'; slot: number }
   /** chores: live progress (0..1000) and, at the end, the final time */
   | { k: 'chore'; g: number; i: number; prog: number; done?: boolean; t?: ChoreTime }
   /** fight inputs */
