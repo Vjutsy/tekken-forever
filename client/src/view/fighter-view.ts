@@ -81,12 +81,77 @@ export class FighterView {
     const pal = PALETTES[me.charId];
     const pose = this.pose(me);
     const flash = me.state === S.HITSTUN && me.sf < 3 ? 1.6 : 1;
+    // Zix's finisher shrinks the victim into a fishbowl.
+    const op = this.sim.f[1 - this.idx];
+    const shrink = me.state === S.FINISHED && op.charId === 'zix' ? 1 - 0.62 * clampf((me.sf - 20) / 60, 0, 1) : 1;
+    if (shrink < 1) g.setScale(me.facing * shrink, shrink);
     g.save();
     g.translateCanvas(pose.lean, pose.drop);
     g.rotateCanvas(pose.rot);
     if (me.charId === 'glorp') this.drawGlorp(pal, pose, flash);
     else this.drawZix(pal, pose, flash);
     g.restore();
+    if (me.state === S.DIZZY) this.drawDizzyStars();
+    if (me.state === S.FINISHED) {
+      if (op.charId === 'glorp') this.drawJelly(me.sf);
+      else this.drawFishbowl(me.sf, shrink);
+    }
+    if (me.state === S.FINISHING && me.charId === 'zix') this.drawEyeBeam(me.sf);
+  }
+
+  // ------------------------------------------------------------ finisher effects (view only)
+
+  private drawDizzyStars(): void {
+    const t = this.sim.frame * 0.09;
+    for (let k = 0; k < 3; k++) {
+      const a = t + (k * Math.PI * 2) / 3;
+      const c = v(Math.cos(a) * 42, -215 + Math.sin(a) * 10);
+      this.pen.oCircle(c, 7, 0xffe066, 3);
+    }
+  }
+
+  /** Glorp's «Желейний пудинг»: a wobbly translucent jelly block grows around the victim. */
+  private drawJelly(sf: number): void {
+    const k = clampf((sf - 30) / 25, 0, 1);
+    if (k <= 0) return;
+    const wob = Math.sin(this.sim.frame * 0.25) * 6 * k;
+    const w = 150 + wob;
+    const h = (230 - wob) * k;
+    const g = this.g;
+    g.fillStyle(0x7ce35a, 0.45).fillRoundedRect(-w / 2, -h, w, h, 26 * k);
+    g.lineStyle(6, INK, 1).strokeRoundedRect(-w / 2, -h, w, h, 26 * k);
+    g.fillStyle(0xffffff, 0.45).fillRoundedRect(-w / 2 + 14, -h + 16, 18, h * 0.45, 9);
+    if (k >= 1) {
+      // a cherry on top
+      this.pen.oCircle(v(0, -h - 14), 13, 0xff3b5c, 4);
+      this.pen.oLine(v(0, -h - 26), v(10, -h - 44), 0x3e9a2e, 4, 2);
+    }
+  }
+
+  /** Zix's «Квиток в акваріум»: the victim floats in a little fishbowl with bubbles. */
+  private drawFishbowl(sf: number, shrink: number): void {
+    const k = clampf((sf - 60) / 25, 0, 1);
+    if (k <= 0) return;
+    const r = 150 / shrink * 0.5 + 40;
+    const c = v(0, -r * 0.8);
+    const g = this.g;
+    g.fillStyle(0x5cd6ff, 0.35 * k).fillCircle(c.x, c.y, r);
+    g.lineStyle(8, INK, k).strokeCircle(c.x, c.y, r);
+    g.fillStyle(0xffffff, 0.5 * k).fillEllipse(c.x - r * 0.45, c.y - r * 0.45, r * 0.25, r * 0.45);
+    for (let b = 0; b < 4; b++) {
+      const ph = (this.sim.frame * 0.03 + b * 0.27) % 1;
+      this.pen.ring(v(c.x + Math.sin(b * 2 + ph * 6) * r * 0.3, c.y + r * 0.6 - ph * r * 1.4), 5 + b, 0xffffff, 3, k * (1 - ph));
+    }
+  }
+
+  /** Zix's third-eye shrink ray during the finisher. */
+  private drawEyeBeam(sf: number): void {
+    if (sf < 15 || sf > 80) return;
+    const flick = 0.6 + 0.4 * Math.sin(sf * 0.8);
+    const from = v(30, -165);
+    const to = v(110, -100);
+    this.g.lineStyle(18, 0x7ff9ff, 0.35 * flick).lineBetween(from.x, from.y, to.x, to.y);
+    this.g.lineStyle(7, 0xffffff, flick).lineBetween(from.x, from.y, to.x, to.y);
   }
 
   /** Switch to another sim (menu: a new fighter was picked). */
@@ -175,6 +240,39 @@ export class FighterView {
         break;
       case S.ATTACK:
         this.attackPose(me, p);
+        break;
+      case S.DIZZY:
+        // woozy sway, arms dangling
+        p.rot = Math.sin(t * 0.12) * 0.14;
+        p.lean = Math.sin(t * 0.12) * 10;
+        p.hand_f = v(24, -60);
+        p.hand_b = v(-20, -58);
+        p.eyes = 'squint';
+        p.mouth = 'ouch';
+        break;
+      case S.FINISHING:
+        if (me.charId === 'glorp') {
+          // leap up and plop down on them
+          const k = clampf(me.sf / 34, 0, 1);
+          p.drop = -Math.sin(Math.PI * k) * 140;
+          p.squash = me.sf > 34 && me.sf < 50 ? 0.7 : 1;
+          p.hand_f = v(40, -190);
+          p.hand_b = v(-20, -190);
+          p.mouth = me.sf > 50 ? 'grin' : 'yell';
+        } else {
+          // point the third eye at them
+          p.hand_f = v(70, -150);
+          p.hand_b = v(-10, -170);
+          p.lean = 6;
+          p.mouth = me.sf > 90 ? 'grin' : 'yell';
+        }
+        break;
+      case S.FINISHED:
+        p.hand_f = v(30, -170);
+        p.hand_b = v(-30, -165);
+        p.eyes = 'x';
+        p.mouth = 'ouch';
+        p.bob = Math.sin(t * 0.3) * 2;
         break;
     }
     return p;

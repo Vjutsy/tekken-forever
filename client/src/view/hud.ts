@@ -55,6 +55,12 @@ export class Hud {
           this.comboT[e.who] = 70;
         }
         break;
+      case 'finish_him':
+        this.show('ДОБИВАЙ!', 110);
+        break;
+      case 'finisher':
+        this.show(`${e.name.toUpperCase()}!`, 140);
+        break;
       case 'string':
         this.strTxt[e.who].setText(`«${e.name}»!`);
         this.strT[e.who] = 100;

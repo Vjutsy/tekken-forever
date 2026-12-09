@@ -48,6 +48,9 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
    `commands` (6L/4L starters), `follow` on a move (button + direction → next move, on contact,
    checked before `chain`), `combos` (named strings: move list, CPU, announcer `string` event).
    `tests/combos.test.ts` checks every string is reachable and lands in full.
+   Finishers (comic, bloodless): the match-deciding KO (not a timeout) goes to phase `FINISH_ME`;
+   the loser stands up `DIZZY`, only the winner's input counts, and `def.finisher` (numpad seq + button)
+   starts `FINISHING` / `FINISHED`. Effects are drawn by the view only (`fighter-view.ts`).
 7. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
    server can import it directly later (e.g. to validate matches).
 

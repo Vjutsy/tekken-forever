@@ -21,6 +21,14 @@ export const BTN_LABEL = { L: 'Л', H: 'С' } as const;
 const MOTION_ARROWS: Record<MotionName, string> = { qcf: '↓↘→', qcb: '↓↙←', dp: '→↓↘' };
 const DIR_ARROW: Record<CmdDir, string> = { fwd: '→', back: '←', down: '↓' };
 
+const NUMPAD_ARROW: Record<number, string> = { 1: '↙', 2: '↓', 3: '↘', 4: '←', 6: '→', 7: '↖', 8: '↑', 9: '↗' };
+
+/** «↓↓→ С»: neutral (5) between repeated directions is left out. */
+export function finisherInput(def: FighterDef): string {
+  const f = def.finisher;
+  return `${f.seq.filter((d) => d !== 5).map((d) => NUMPAD_ARROW[d]).join('')} ${btnLabel(f.btn)}`;
+}
+
 const btnLabel = (btn: number) => (btn === H ? BTN_LABEL.H : BTN_LABEL.L);
 
 /** Combo strings, specials and throws of one fighter (directions for facing right). */
@@ -45,5 +53,6 @@ export function moveList(def: FighterDef): MoveSection[] {
     { title: 'Комбо', rows: combos },
     { title: 'Спецприйоми', rows: specials },
     { title: 'Кидки', rows: [{ name: 'Кидок / кидок назад', input: `впритул →${BTN_LABEL.H} / ←${BTN_LABEL.H}` }] },
+    { title: 'Добивання (коли «ДОБИВАЙ!»)', rows: [{ name: def.finisher.name, input: finisherInput(def) }] },
   ];
 }

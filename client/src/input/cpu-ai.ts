@@ -27,10 +27,17 @@ export class CpuAI implements InputSource {
     const q = this.queue;
     if (q.length > 0) return q.shift()!;
     const sim = this.sim;
-    if (sim.phase !== P.FIGHT) return 0;
     const me = sim.f[this.meIdx];
     const op = sim.f[1 - this.meIdx];
     const fwd = op.x > me.x ? RIGHT : LEFT;
+    if (sim.phase === P.FINISH_ME && sim.round_winner === this.meIdx && op.state === S.DIZZY && me.isActionable()) {
+      // Finish them (with a little pause for drama).
+      const fin = me.def.finisher;
+      this.hold(0, 20);
+      this.motion(fin.seq.slice(), fin.btn, fwd);
+      return q.shift()!;
+    }
+    if (sim.phase !== P.FIGHT) return 0;
     const back = fwd === RIGHT ? LEFT : RIGHT;
     const dist = Math.trunc(Math.abs(op.x - me.x) / U);
     const r = this.rng.int(0, 99);

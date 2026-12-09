@@ -3,7 +3,7 @@
 //   - integers only (use div() for division), no Math.random, no clocks, no engine objects
 //   - every piece of state is saved by saveState() so rollback can rewind it
 import { BTN_MASK, DOWN, H, LEFT, RIGHT, toNumpad } from './input-bits.ts';
-import { matchesName } from './motion.ts';
+import { matches, matchesName } from './motion.ts';
 import { Fighter, S, type FighterData, type FighterState } from './fighter.ts';
 import type { Box, CmdDir, HitProps, ProjectileSpec } from './fighter-defs.ts';
 
@@ -35,6 +35,14 @@ export const RAGE_BONUS = 50;
 export const RAGE_DECAY = 2;
 /** Whoever finished the chores first strikes first: the other is winded this long in round 1. */
 export const HEADSTART_FRAMES = 90;
+/** «ДОБИВАЙ!»: after the match-deciding KO the winner has this long to do their finisher. */
+export const FINISH_FRAMES = 420;
+/** Frames the KO'd loser lies down before standing up woozy. */
+export const DIZZY_AFTER = 30;
+/** Length of a finisher, then the match ends. */
+export const FINISHER_FRAMES = 150;
+/** Frames the finisher input may take. */
+export const FINISHER_WINDOW = 24;
 
 /** Setup for one match, decided before the fight (chores). */
 export interface MatchOptions {
@@ -44,7 +52,7 @@ export interface MatchOptions {
   first?: number;
 }
 
-export const P = { INTRO: 0, FIGHT: 1, ROUND_END: 2, MATCH_END: 3 } as const;
+export const P = { INTRO: 0, FIGHT: 1, ROUND_END: 2, MATCH_END: 3, FINISH_ME: 4 } as const;
 export type Phase = (typeof P)[keyof typeof P];
 
 /** World rect [x0, y0, x1, y1] in sim units, y up. */
@@ -70,6 +78,9 @@ export type SimEvent =
   | { type: 'block'; who: number; x: number; y: number }
   | { type: 'clash'; x: number; y: number }
   | { type: 'string'; who: number; name: string }
+  | { type: 'finish_him'; who: number }
+  | { type: 'finisher_start'; who: number }
+  | { type: 'finisher'; who: number; name: string }
   | { type: 'fight' }
   | { type: 'round_end'; winner: number; timeout: boolean }
   | { type: 'round_start'; round: number }
@@ -179,7 +190,8 @@ export class MatchSim {
     this.frame += 1;
     this.events = [];
     const fighting = this.phase === P.FIGHT;
-    const ins = [fighting && !this.f[0].winded ? in0 : 0, fighting && !this.f[1].winded ? in1 : 0];
+    const live = (i: number) => (fighting && !this.f[i].winded) || (this.phase === P.FINISH_ME && i === this.round_winner);
+    const ins = [live(0) ? in0 : 0, live(1) ? in1 : 0];
 
     for (let i = 0; i < 2; i++) this.recordInput(this.f[i], ins[i], this.hitstop > 0);
 
@@ -297,6 +309,7 @@ export class MatchSim {
     const op = this.f[1 - i];
     const d = me.dir();
     if (me.buf) {
+      if (this.tryFinisher(i)) return;
       if (this.trySpecial(i)) return;
       if (me.buf & H && (d === 6 || d === 4) && this.canThrow(me, op)) {
         this.startThrow(me, op, d === 4);
@@ -332,6 +345,27 @@ export class MatchSim {
       me.vx = 0;
       this.setState(me, S.IDLE);
     }
+  }
+
+  /** In the «ДОБИВАЙ!» window: the winner's finisher input starts the finisher. */
+  private tryFinisher(i: number): boolean {
+    const me = this.f[i];
+    const op = this.f[1 - i];
+    const fin = me.def.finisher;
+    if (this.phase !== P.FINISH_ME || i !== this.round_winner || op.state !== S.DIZZY) return false;
+    if (!(me.buf & fin.btn) || !matches(me.hist, fin.seq, FINISHER_WINDOW)) return false;
+    this.consumeBuf(me);
+    me.facing = op.x > me.x ? 1 : -1;
+    me.x = clamp(op.x - me.facing * 110 * U, STAGE_L, STAGE_R);
+    me.vx = 0;
+    me.move_id = '';
+    this.setState(me, S.FINISHING);
+    op.state = S.FINISHED;
+    op.sf = 0;
+    op.vx = 0;
+    op.facing = -me.facing;
+    this.events.push({ type: 'finisher_start', who: i });
+    return true;
   }
 
   private trySpecial(i: number): boolean {
@@ -805,9 +839,47 @@ export class MatchSim {
           } else {
             this.f[this.round_winner].rounds += 1;
           }
+          const w = this.round_winner;
+          if (w !== 2 && this.timer > 0 && this.f[w].rounds >= ROUNDS_TO_WIN) {
+            // Match-deciding KO: «ДОБИВАЙ!»
+            this.phase = P.FINISH_ME;
+            this.phase_t = FINISH_FRAMES;
+            this.projectiles = [];
+            this.events.push({ type: 'finish_him', who: w });
+            break;
+          }
           this.phase = P.ROUND_END;
           this.phase_t = ROUND_END_FRAMES;
           this.events.push({ type: 'round_end', winner: this.round_winner, timeout: this.timer <= 0 });
+        }
+        break;
+      }
+      case P.FINISH_ME: {
+        this.phase_t -= 1;
+        const w = this.f[this.round_winner];
+        const l = this.f[1 - this.round_winner];
+        if (l.state === S.KO && l.y === 0 && l.sf >= DIZZY_AFTER && this.phase_t > 0) {
+          l.state = S.DIZZY;
+          l.sf = 0;
+          l.vx = 0;
+          l.facing = w.x > l.x ? 1 : -1;
+        }
+        if (w.state === S.FINISHING) {
+          if (w.sf >= FINISHER_FRAMES) {
+            this.setState(w, S.WIN);
+            this.phase = P.ROUND_END;
+            this.phase_t = ROUND_END_FRAMES;
+            this.events.push({ type: 'finisher', who: this.round_winner, name: w.def.finisher.name });
+          }
+        } else if (this.phase_t <= 0) {
+          // Too slow: the loser just falls down.
+          if (l.state === S.DIZZY) {
+            l.state = S.KO;
+            l.sf = 0;
+          }
+          this.phase = P.ROUND_END;
+          this.phase_t = 60;
+          this.events.push({ type: 'round_end', winner: this.round_winner, timeout: false });
         }
         break;
       }
