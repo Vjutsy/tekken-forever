@@ -127,9 +127,9 @@ export class MatchScene extends Phaser.Scene {
     }
 
     const W = this.scale.width;
-    button(this, W / 2, 122, 110, 48, 'Меню', () => this.toMenu(), { size: 22 }).container.setDepth(150);
+    button(this, W / 2, 150, 104, 40, 'Меню', () => this.toMenu(), { size: 18 }).container.setDepth(150);
     this.endPanel = this.add.container(0, 0, [
-      button(this, W / 2 - 150, 500, 260, 76, this.cfg.day ? 'Новий день (J / Enter)' : 'Реванш (J / Enter)', () => this.rematch()).container,
+      button(this, W / 2 - 150, 500, 260, 76, this.cfg.day ? 'Новий день (J / Enter)' : 'Реванш (J / Enter)', () => this.rematch(), { fill: 0xffe066 }).container,
       button(this, W / 2 + 150, 500, 260, 76, 'Меню (Esc)', () => this.toMenu()).container,
     ]).setDepth(150).setVisible(false);
 

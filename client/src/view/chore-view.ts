@@ -1,245 +1,298 @@
-// Draws one player's chore inside a panel. Placeholder vector art, view only.
+// One player's chore panel: the design canvas's animated scenes (SVG layers),
+// driven by the chore's state instead of a loop. View only: reads the sim.
+//
+// Every layer shares the design's viewBox "-190 -240 420 260" (floor at y = 0,
+// fighter at x = 0, facing right). Layer order: bg, back, frame, effects, front.
 import Phaser from 'phaser';
-import {
-  Bed, CHORE_INFO, type Chore, type ChoreId, type ChoreTime, Dishes, Plants, Socks, Trash, Vacuum,
-} from '../sim/chores.ts';
-import { DOWN, H, L, LEFT, RIGHT, UP } from '../sim/input-bits.ts';
+import { type Chore, type ChoreId, type ChoreTime, Dishes, Papers, Plants, Sweep } from '../sim/chores.ts';
 import { FONT } from './theme.ts';
 
+const VB = { x: -190, y: -240, w: 420, h: 260 };
+/** Panel size on screen (two side by side, as in the design's split screen). */
+export const PANEL_W = 636;
+export const PANEL_H = 490;
+/** Scene layers fit the panel's width. */
+const S = PANEL_W / VB.w;
+/** The tiled wall covers the whole panel (cropped at the sides). */
+const C = PANEL_H / VB.h;
+const BG_W = Math.round(VB.w * C);
+const FRAMES: Record<ChoreId, number> = { dishes: 4, sweep: 4, papers: 2, plants: 2 };
+const LAYERS: Record<ChoreId, string[]> = {
+  dishes: ['back', 'front'],
+  sweep: [],
+  papers: ['back', 'front'],
+  plants: [],
+};
+const ART_FIGHTERS = ['glorp', 'zix'];
+
+// The SVG sources are bundled as text (no extra files to host) and handed to Phaser as data URLs.
+const sources = import.meta.glob('../assets/chores/*.svg', { query: '?raw', import: 'default', eager: true }) as
+  Record<string, string>;
+const url = (name: string) => {
+  const raw = sources[`../assets/chores/${name}.svg`];
+  const bytes = new TextEncoder().encode(raw);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `data:image/svg+xml;base64,${btoa(bin)}`;
+};
+
+/** Queues every chore texture. Call from a scene's preload(). */
+export function preloadChoreArt(scene: Phaser.Scene): void {
+  const svg = (key: string, w: number, h: number) => {
+    if (!scene.textures.exists(key)) scene.load.svg(key, url(key), { width: w, height: h });
+  };
+  const lw = PANEL_W;
+  const lh = Math.round(VB.h * S);
+  for (const f of ART_FIGHTERS) {
+    for (const id of Object.keys(FRAMES) as ChoreId[]) {
+      svg(`${id}-${f}-bg`, BG_W, PANEL_H);
+      for (const l of LAYERS[id]) svg(`${id}-${f}-${l}`, lw, lh);
+      for (let k = 1; k <= FRAMES[id]; k++) svg(`${id}-${f}-f${k}`, lw, lh);
+    }
+  }
+  svg('plants-flower', Math.round(90 * S), Math.round(72 * S));
+  svg('plants-pot', Math.round(72 * S), Math.round(58 * S));
+  svg('sweep-pile', Math.round(68 * S), Math.round(38 * S));
+}
+
+/** Fighter colors for bars and names (from the design's palettes). */
+export const FIGHTER_COLOR: Record<string, number> = { glorp: 0x7ce35a, zix: 0x9b6bff };
+export const fighterColor = (id: string) => FIGHTER_COLOR[id] ?? 0x5cd6ff;
+
+interface Particle { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number; kind: 'bub' | 'puff' | 'drop' }
+
 export class ChoreView {
-  private readonly g: Phaser.GameObjects.Graphics;
-  private readonly title: Phaser.GameObjects.Text;
-  private readonly how: Phaser.GameObjects.Text;
+  private readonly root: Phaser.GameObjects.Container;
+  private readonly bg: Phaser.GameObjects.Image;
+  private readonly back: Phaser.GameObjects.Image | null;
+  private readonly frames: Phaser.GameObjects.Image[] = [];
+  private readonly front: Phaser.GameObjects.Image | null;
+  private readonly fx: Phaser.GameObjects.Graphics;
+  private readonly ui: Phaser.GameObjects.Graphics;
+  private readonly pile: Phaser.GameObjects.Image | null = null;
+  private readonly flower: Phaser.GameObjects.Image | null = null;
+  private readonly sign: Phaser.GameObjects.Text;
   private readonly big: Phaser.GameObjects.Text;
-  private readonly hint: Phaser.GameObjects.Text;
+  private readonly count: Phaser.GameObjects.Text;
+  private particles: Particle[] = [];
+  private lastCount = -1;
+  private stampT = 0;
+  private lastMistakes = 0;
+  private droop = 0;
+  private readonly fighter: string;
 
   constructor(
     scene: Phaser.Scene,
     private readonly x: number,
     private readonly y: number,
-    private readonly w: number,
-    private readonly h: number,
-    private readonly color: number,
-    private readonly playerName: string,
-    private readonly keysHint: string,
+    private readonly id: ChoreId,
+    fighter: string,
   ) {
-    this.g = scene.add.graphics();
-    const t = (size: number, color = '#ffffff', bold = true) =>
-      scene.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : '', align: 'center' });
-    this.title = t(24).setPosition(x + w / 2, y + 10).setOrigin(0.5, 0);
-    this.how = t(16, '#d8c8ff', false).setPosition(x + w / 2, y + 42).setOrigin(0.5, 0);
-    this.big = t(44, '#ffe066').setPosition(x + w / 2, y + h / 2 + 20).setOrigin(0.5).setStroke('#2a0b4a', 10).setDepth(5);
-    this.hint = t(28).setOrigin(0.5).setDepth(4);
+    const f = ART_FIGHTERS.includes(fighter) ? fighter : 'glorp';
+    this.fighter = f;
+    const key = (l: string) => `${id}-${f}-${l}`;
+    this.root = scene.add.container(x, y);
+    // Layers sit so that their floor (y = 0) meets the wall's floor.
+    const floorY = -VB.y * C;
+    const layerY = floorY + VB.y * S;
+    this.bg = scene.add.image(0, 0, key('bg')).setOrigin(0, 0)
+      .setCrop((BG_W - PANEL_W) / 2, 0, PANEL_W, PANEL_H).setX(-(BG_W - PANEL_W) / 2);
+    const layer = (k: string) => scene.add.image(0, layerY, k).setOrigin(0, 0);
+    this.back = LAYERS[id].includes('back') ? layer(key('back')) : null;
+    if (id === 'plants') {
+      // pot and flower from the design's effects layer, so the flower can grow per watering
+      const pot = scene.add.image(this.ux(108), this.uy(-54), 'plants-pot').setOrigin(0, 0);
+      this.flower = scene.add.image(this.ux(144), this.uy(-40), 'plants-flower').setOrigin(44 / 90, 1);
+      this.root.add([this.bg, pot, this.flower]);
+    } else {
+      this.root.add(this.bg);
+    }
+    if (this.back) this.root.add(this.back);
+    for (let k = 1; k <= FRAMES[id]; k++) this.frames.push(layer(key(`f${k}`)).setVisible(k === 1));
+    this.root.add(this.frames);
+    if (id === 'sweep') {
+      this.pile = scene.add.image(this.ux(180), this.uy(0) + 4, 'sweep-pile').setOrigin(0.5, 0.9);
+      this.root.add(this.pile);
+    }
+    this.fx = scene.add.graphics();
+    this.root.add(this.fx);
+    this.front = LAYERS[id].includes('front') ? layer(key('front')) : null;
+    if (this.front) this.root.add(this.front);
+    this.ui = scene.add.graphics();
+    const t = (size: number, color: string) => scene.add.text(0, 0, '', {
+      fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: 'bold', align: 'center',
+    });
+    this.count = t(22, '#141414').setPosition(PANEL_W / 2, 14).setOrigin(0.5, 0);
+    this.big = t(64, '#ffe066').setPosition(PANEL_W / 2, PANEL_H / 2 - 40).setOrigin(0.5).setStroke('#141414', 12);
+    this.sign = t(46, '#141414').setPosition(PANEL_W - 30, 70).setOrigin(1, 0).setPadding(22, 10, 22, 10)
+      .setBackgroundColor('#ffe066');
+    this.root.add([this.ui, this.count, this.big, this.sign]);
+  }
+
+  /** viewBox units → panel pixels */
+  private ux(u: number): number {
+    return (u - VB.x) * S;
+  }
+
+  private uy(u: number): number {
+    return -VB.y * C + u * S;
   }
 
   draw(c: Chore, rushLeft: number, frame: number): void {
-    const g = this.g.clear();
-    const { x, y, w, h } = this;
-    g.fillStyle(0x24103f, 1).fillRoundedRect(x, y, w, h, 18);
-    g.lineStyle(4, this.color, 0.9).strokeRoundedRect(x, y, w, h, 18);
-    this.title.setText(`${this.playerName} · ${CHORE_INFO[c.id].name}`);
-    this.how.setText(`${CHORE_INFO[c.id].how}   (${this.keysHint})`);
-    this.hint.setText('');
-    const cx = x + w / 2;
-    const cy = y + 70 + (h - 130) / 2;
+    let n = 0;
+    let frameIdx = 0;
+    if (c instanceof Dishes) {
+      n = c.scrubs;
+      frameIdx = n % 4;
+      if (n > this.lastCount && this.lastCount >= 0) this.burst('bub');
+    } else if (c instanceof Sweep) {
+      n = c.sweeps;
+      frameIdx = n % 4;
+      if (n > this.lastCount && this.lastCount >= 0) this.burst('puff');
+      this.pile?.setScale(Math.max(0.15, 1 - (0.85 * c.progress()) / 1000));
+    } else if (c instanceof Papers) {
+      n = c.sheets;
+      if ((n > this.lastCount && this.lastCount >= 0) || c.mistakes > this.lastMistakes) this.stampT = 16;
+      frameIdx = this.stampT > 0 ? 1 : 0;
+    } else if (c instanceof Plants) {
+      n = c.grown;
+      frameIdx = c.pouring ? 1 : 0;
+      if (c.pouring && frame % 6 === 0) this.burst('drop');
+      this.growFlower(c.grown, c.penalty > 0);
+    }
+    this.lastCount = n;
+    this.lastMistakes = c.mistakes;
+    if (this.stampT > 0) this.stampT -= 1;
+    this.showFrame(frameIdx);
+    this.stepParticles();
 
-    if (c instanceof Dishes) this.dishes(g, c, cx, cy);
-    else if (c instanceof Trash) this.trash(g, c, cx, cy);
-    else if (c instanceof Socks) this.socks(g, c, cx, cy);
-    else if (c instanceof Vacuum) this.vacuum(g, c, cx, cy);
-    else if (c instanceof Plants) this.plants(g, c, cx, cy);
-    else if (c instanceof Bed) this.bed(g, c, cx, cy);
-
-    // progress bar + timer
-    const bw = w - 60;
-    g.fillStyle(0x140826).fillRoundedRect(x + 30, y + h - 40, bw, 18, 9);
-    g.fillStyle(this.color).fillRoundedRect(x + 30, y + h - 40, Math.max(18, (bw * c.progress()) / 1000), 18, 9);
-
-    if (c.penalty > 0) g.fillStyle(0xff2a2a, 0.18 + 0.1 * Math.sin(frame / 2)).fillRoundedRect(x, y, w, h, 18);
-    if (c.done) this.big.setText(`ГОТОВО!\n${(c.frames / 60).toFixed(1).replace('.', ',')} с`);
+    const ui = this.ui.clear();
+    if (c instanceof Papers) this.stampGauge(c);
+    if (c instanceof Plants) this.waterGauge(c);
+    this.count.setText(this.counter(c));
+    if (c.penalty > 0) ui.fillStyle(0xff2a2a, 0.16 + 0.08 * Math.sin(frame / 2)).fillRect(0, 0, PANEL_W, PANEL_H);
+    this.sign.setText('ГОТОВО!').setVisible(c.done);
+    if (c.done) this.big.setText('');
     else if (c.failed || rushLeft === 0) this.big.setText('НЕ ВСТИГ!');
     else if (c.penalty > 0) this.big.setText('ОЙ!');
-    else if (rushLeft > 0) this.big.setText(`Швидше! ${Math.ceil(rushLeft / 60)}`);
     else this.big.setText('');
   }
 
-  /** The other player's panel in an online game: only progress is known. */
-  drawGhost(id: ChoreId, prog: number, done: boolean, final: ChoreTime | undefined, iAmDone: boolean): void {
-    const g = this.g.clear();
-    const { x, y, w, h } = this;
-    g.fillStyle(0x24103f, 1).fillRoundedRect(x, y, w, h, 18);
-    g.lineStyle(4, this.color, 0.9).strokeRoundedRect(x, y, w, h, 18);
-    this.title.setText(`${this.playerName} · ${CHORE_INFO[id].name}`);
-    this.how.setText(`(${this.keysHint})`);
-    this.hint.setText('');
-    // big progress ring
-    const cx = x + w / 2;
-    const cy = y + h / 2 - 10;
-    g.lineStyle(18, 0x3a2060).strokeCircle(cx, cy, 110);
-    g.lineStyle(18, this.color).beginPath();
-    g.arc(cx, cy, 110, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * prog) / 1000, false).strokePath();
-    const bw = w - 60;
-    g.fillStyle(0x140826).fillRoundedRect(x + 30, y + h - 40, bw, 18, 9);
-    g.fillStyle(this.color).fillRoundedRect(x + 30, y + h - 40, Math.max(18, (bw * prog) / 1000), 18, 9);
-    if (final !== undefined) this.big.setText(final === null ? 'НЕ ВСТИГ!' : `ГОТОВО!\n${(final / 60).toFixed(1).replace('.', ',')} с`);
-    else if (done) this.big.setText('ГОТОВО!');
-    else if (iAmDone) this.big.setText('Ще робить…');
-    else this.big.setText(`${Math.round(prog / 10)}%`);
+  /** The other player's panel online: only progress is known, so the art follows it. */
+  drawGhost(_id: ChoreId, prog: number, done: boolean, final: ChoreTime | undefined, iAmDone: boolean, frame = 0): void {
+    const n = Math.floor(prog / 45);
+    if (this.id === 'dishes' || this.id === 'sweep') {
+      if (n > this.lastCount && this.lastCount >= 0) this.burst(this.id === 'dishes' ? 'bub' : 'puff');
+      this.showFrame(n % 4);
+      this.pile?.setScale(Math.max(0.15, 1 - (0.85 * prog) / 1000));
+    } else if (this.id === 'papers') {
+      if (n > this.lastCount && this.lastCount >= 0) this.stampT = 10;
+      this.showFrame(this.stampT > 0 ? 1 : 0);
+      if (this.stampT > 0) this.stampT -= 1;
+    } else {
+      const pouring = !done && frame % 90 < 50;
+      this.showFrame(pouring ? 1 : 0);
+      if (pouring && frame % 6 === 0) this.burst('drop');
+      this.growFlower(Math.floor((prog * 3) / 1000), false);
+    }
+    this.lastCount = n;
+    this.stepParticles();
+    this.ui.clear();
+    this.count.setText(`${Math.round(prog / 10)}%`);
+    this.sign.setText('ГОТОВО!').setVisible(done || (final !== undefined && final !== null));
+    if (final === null) this.big.setText('НЕ ВСТИГ!');
+    else if (!done && iAmDone) this.big.setText('Ще робить…');
+    else this.big.setText('');
   }
 
   destroy(): void {
-    for (const o of [this.g, this.title, this.how, this.big, this.hint]) o.destroy();
+    this.root.destroy();
   }
 
-  private btnBadge(g: Phaser.GameObjects.Graphics, bx: number, by: number, label: string, col: number, on: boolean): void {
-    g.fillStyle(col, on ? 0.95 : 0.25).fillCircle(bx, by, 30);
-    g.lineStyle(3, col, 1).strokeCircle(bx, by, 30);
-    this.hint.setPosition(bx, by).setText(label);
+  private counter(c: Chore): string {
+    if (c instanceof Dishes) return `Миска: ${Math.round(c.progress() / 10)}%`;
+    if (c instanceof Sweep) return `Пилу лишилось: ${100 - Math.round(c.progress() / 10)}%`;
+    if (c instanceof Papers) return `Аркуші: ${c.sheets} з ${Papers.SHEETS}`;
+    if (c instanceof Plants) return `Квітка: ${c.grown} з ${Plants.COUNT}`;
+    return '';
   }
 
-  private dishes(g: Phaser.GameObjects.Graphics, c: Dishes, cx: number, cy: number): void {
-    // clean stack on the right
-    const clean = Math.floor(c.scrubs / Dishes.SCRUBS);
-    for (let i = 0; i < clean; i++) {
-      g.fillStyle(0xf2f6ff).fillEllipse(cx + 190, cy + 70 - i * 14, 110, 26);
-      g.lineStyle(2, 0x9fb0d0).strokeEllipse(cx + 190, cy + 70 - i * 14, 110, 26);
-    }
-    if (c.done) return;
-    g.fillStyle(0xf2f6ff).fillCircle(cx - 20, cy, 95);
-    g.lineStyle(4, 0x9fb0d0).strokeCircle(cx - 20, cy, 95);
-    g.lineStyle(2, 0xc8d4ea).strokeCircle(cx - 20, cy, 62);
-    const dirt = Dishes.SCRUBS - (c.scrubs % Dishes.SCRUBS);
-    for (let i = 0; i < dirt; i++) {
-      const a = i * 2.4;
-      const r = 20 + (i % 3) * 20;
-      g.fillStyle(i % 2 ? 0x8a5a2a : 0xa8743a, 0.9).fillCircle(cx - 20 + Math.cos(a) * r, cy + Math.sin(a) * r, 13);
-    }
-    const next = c.last === L ? H : L;
-    this.btnBadge(g, cx - 210, cy, next === L ? 'Л' : 'С', next === L ? 0x5cd6ff : 0xff6fa8, true);
+  private showFrame(k: number): void {
+    this.frames.forEach((f, i) => f.setVisible(i === k));
   }
 
-  private trash(g: Phaser.GameObjects.Graphics, c: Trash, cx: number, cy: number): void {
-    const span = this.w - 140;
-    const left = cx - span / 2;
-    const tx = left + (span * Trash.TARGET) / 1000;
-    const win = (span * Trash.WINDOW) / 1000;
-    // window marks
-    g.fillStyle(0x7dff8a, 0.18).fillRect(tx - win, cy - 110, win * 2, 230);
-    // bag
-    if (!c.done) {
-      g.fillStyle(0x222222).fillEllipse(tx, cy - 80, 70, 80);
-      g.fillStyle(0x444444).fillTriangle(tx - 12, cy - 130, tx + 12, cy - 130, tx, cy - 112);
-    }
-    // bin
-    const bx = left + (span * c.pos) / 1000;
-    g.fillStyle(0x2f9a52).fillRect(bx - 48, cy + 20, 96, 100);
-    g.fillStyle(0x1f6a38).fillRect(bx - 56, cy + 10, 112, 16);
-    g.lineStyle(3, 0x154a26);
-    for (let i = -1; i <= 1; i++) g.lineBetween(bx + i * 26, cy + 36, bx + i * 26, cy + 108);
-    for (let i = 0; i < Trash.BAGS; i++) {
-      g.fillStyle(i < c.bags ? 0x7dff8a : 0x3a2060).fillCircle(cx - 30 + i * 30, cy + 150, 10);
+  private growFlower(stage: number, hurt: boolean): void {
+    if (!this.flower) return;
+    this.droop = hurt ? Math.min(1, this.droop + 0.1) : Math.max(0, this.droop - 0.05);
+    const s = 0.4 + (0.6 * Math.min(stage, Plants.COUNT)) / Plants.COUNT;
+    this.flower.setScale(s, s * (1 - 0.25 * this.droop)).setRotation(0.5 * this.droop);
+  }
+
+  /** Bubbles over the bowl, dust from the pile, drops from the can. */
+  private burst(kind: Particle['kind']): void {
+    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    if (kind === 'bub') {
+      const bx = this.fighter === 'zix' ? 70 : 92;
+      for (let i = 0; i < 1; i++) {
+        this.particles.push({ x: this.ux(rnd(bx - 26, bx + 22)), y: this.uy(rnd(-104, -96)), vx: rnd(-0.3, 0.3), vy: rnd(-1.6, -1),
+          r: rnd(4, 9), life: 0, max: 45, kind });
+      }
+    } else if (kind === 'puff') {
+      for (let i = 0; i < 2; i++) {
+        this.particles.push({ x: this.ux(rnd(150, 200)), y: this.uy(-10), vx: rnd(0.4, 1.4), vy: rnd(-1.4, -0.6),
+          r: rnd(10, 15), life: 0, max: 50, kind });
+      }
+    } else {
+      this.particles.push({ x: this.ux(rnd(124, 138)), y: this.uy(-112), vx: 0, vy: 2.2, r: 5, life: 0, max: 26, kind });
     }
   }
 
-  private sock(g: Phaser.GameObjects.Graphics, sx: number, sy: number, k: number, color: number): void {
-    g.fillStyle(color).fillRoundedRect(sx - 22 * k, sy - 60 * k, 44 * k, 90 * k, 14 * k);
-    g.fillRoundedRect(sx - 22 * k, sy + 10 * k, 80 * k, 40 * k, 18 * k);
-    g.fillStyle(0xffffff, 0.6).fillRect(sx - 22 * k, sy - 60 * k, 44 * k, 12 * k);
-  }
-
-  private socks(g: Phaser.GameObjects.Graphics, c: Socks, cx: number, cy: number): void {
-    const cols = [0x4a8cff, 0xff6fa8];
-    // baskets
-    for (const [side, col] of [[-1, cols[0]], [1, cols[1]]] as const) {
-      const bx = cx + side * 210;
-      g.fillStyle(0x8a5a2a).fillRoundedRect(bx - 70, cy + 20, 140, 90, 12);
-      g.fillStyle(col).fillRect(bx - 70, cy + 20, 140, 14);
-      this.arrow(g, bx, cy - 40, side < 0 ? LEFT : RIGHT, col, 26);
-    }
-    if (c.done) return;
-    this.sock(g, cx, cy, 1.4, cols[c.colors[c.index]]);
-    for (let i = 1; i <= 3 && c.index + i < Socks.COUNT; i++) {
-      this.sock(g, cx - 60 + i * 30, cy + 140, 0.35, cols[c.colors[c.index + i]]);
-    }
-  }
-
-  private vacuum(g: Phaser.GameObjects.Graphics, c: Vacuum, cx: number, cy: number): void {
-    const cell = 80;
-    const ox = cx - cell * 1.5;
-    const oy = cy - cell * 1.5;
-    for (let i = 0; i < 9; i++) {
-      const gx = ox + (i % 3) * cell;
-      const gy = oy + Math.floor(i / 3) * cell;
-      g.fillStyle((i + Math.floor(i / 3)) % 2 ? 0x6a4a8a : 0x5a3a7a).fillRect(gx, gy, cell, cell);
-    }
-    if (!c.done) {
-      const t = c.piles[c.index];
-      const px = ox + (t % 3) * cell + cell / 2;
-      const py = oy + Math.floor(t / 3) * cell + cell / 2;
-      g.fillStyle(0x9a7a5a).fillCircle(px - 10, py + 6, 16).fillCircle(px + 10, py + 4, 18).fillCircle(px, py - 8, 14);
-    }
-    const ux = ox + (c.cursor % 3) * cell + cell / 2;
-    const uy = oy + Math.floor(c.cursor / 3) * cell + cell / 2;
-    g.lineStyle(6, 0xffe066).strokeCircle(ux, uy, 32);
-    g.fillStyle(0xff7a2a).fillRect(ux - 6, uy - 70, 12, 40);
-    for (let i = 0; i < Vacuum.PILES; i++) {
-      g.fillStyle(i < c.index ? 0x7dff8a : 0x3a2060).fillCircle(cx - 75 + i * 30, cy + 150, 10);
+  private stepParticles(): void {
+    const g = this.fx.clear();
+    this.particles = this.particles.filter((p) => ++p.life < p.max);
+    for (const p of this.particles) {
+      p.x += p.vx;
+      p.y += p.vy;
+      const k = p.life / p.max;
+      if (p.kind === 'bub') {
+        const r = p.r * (0.6 + 0.6 * k);
+        g.fillStyle(0xffffff, 0.85 * (1 - k)).fillCircle(p.x, p.y, r);
+        g.lineStyle(3, 0x141414, 1 - k).strokeCircle(p.x, p.y, r);
+      } else if (p.kind === 'puff') {
+        g.fillStyle(0xc0c8d6, 0.9 * (1 - k)).fillCircle(p.x, p.y, p.r * (0.5 + 1.1 * k));
+      } else {
+        p.vy += 0.15;
+        g.fillStyle(0x7ff9ff, 1).fillEllipse(p.x, p.y, 8, 13);
+        g.lineStyle(2.5, 0x141414, 1).strokeEllipse(p.x, p.y, 8, 13);
+      }
     }
   }
 
-  private plants(g: Phaser.GameObjects.Graphics, c: Plants, cx: number, cy: number): void {
-    // gauge
-    const gx = cx + 150;
-    const top = cy - 120;
-    const hh = 240;
-    g.fillStyle(0x140826).fillRect(gx - 22, top, 44, hh);
+  /** Papers: the stamp swings left and right; hit when it is over the sheet (green). */
+  private stampGauge(c: Papers): void {
+    const g = this.ui;
+    const x0 = 60;
+    const w = PANEL_W - 120;
+    const y = 56;
+    g.fillStyle(0xffffff, 1).fillRoundedRect(x0, y, w, 26, 13);
+    g.fillStyle(0x7ce35a, 1).fillRect(x0 + (w * (Papers.TARGET - Papers.WINDOW)) / 1000, y, (w * 2 * Papers.WINDOW) / 1000, 26);
+    g.lineStyle(4, 0x141414, 1).strokeRoundedRect(x0, y, w, 26, 13);
+    const sx = x0 + (w * c.pos) / 1000;
+    g.fillStyle(0xff4d6a, 1).fillRoundedRect(sx - 14, y - 12, 28, 50, 8);
+    g.lineStyle(4, 0x141414, 1).strokeRoundedRect(sx - 14, y - 12, 28, 50, 8);
+  }
+
+  /** Plants: hold to fill the can, let go inside the green zone. */
+  private waterGauge(c: Plants): void {
+    const g = this.ui;
+    const x = PANEL_W - 54;
+    const top = 70;
+    const h = 300;
+    g.fillStyle(0xffffff, 1).fillRoundedRect(x, top, 30, h, 12);
     const lo = c.target - Plants.ZONE / 2;
-    g.fillStyle(0x2f9a52).fillRect(gx - 22, top + hh - (hh * (lo + Plants.ZONE)) / 1000, 44, (hh * Plants.ZONE) / 1000);
-    g.fillStyle(0x4ab0ff, 0.9).fillRect(gx - 14, top + hh - (hh * c.water) / 1000, 28, (hh * c.water) / 1000);
-    // pot + plant
-    const grown = c.plant;
-    g.fillStyle(0xb5562a).fillTriangle(cx - 120, cy + 40, cx - 20, cy + 40, cx - 70, cy + 40);
-    g.fillRoundedRect(cx - 115, cy + 30, 90, 80, 10);
-    g.fillStyle(0x3fbf5a);
-    g.fillRect(cx - 73, cy - 30 - grown * 20, 6, 60 + grown * 20);
-    g.fillEllipse(cx - 95, cy - 20 - grown * 15, 40, 18).fillEllipse(cx - 45, cy - 30 - grown * 18, 40, 18);
-    if (c.pouring) {
-      g.fillStyle(0x4ab0ff, 0.8);
-      for (let i = 0; i < 5; i++) g.fillCircle(cx - 70 + (i % 2) * 6, cy - 90 + i * 22, 5);
-    }
-    this.btnBadge(g, cx - 220, cy, 'Л', 0x5cd6ff, c.pouring);
-    for (let i = 0; i < Plants.COUNT; i++) {
-      g.fillStyle(i < c.plant ? 0x7dff8a : 0x3a2060).fillCircle(cx - 30 + i * 30, cy + 150, 10);
-    }
-  }
-
-  private bed(g: Phaser.GameObjects.Graphics, c: Bed, cx: number, cy: number): void {
-    g.fillStyle(0x8a5a2a).fillRect(cx - 200, cy + 20, 400, 30);
-    const made = c.done ? 1 : (c.seq * Bed.LEN + c.index) / (Bed.SEQS * Bed.LEN);
-    g.fillStyle(0xe8e0ff).fillRect(cx - 190, cy - 10, 380, 34);
-    g.fillStyle(0x8a6aff).fillRect(cx - 190, cy - 10, 380 * made, 34);
-    g.fillStyle(0xffffff).fillRoundedRect(cx - 185, cy - 30, 80, 30, 10);
-    if (c.done) return;
-    const row = c.seqs[c.seq];
-    for (let i = 0; i < row.length; i++) {
-      const ax = cx - 160 + i * 80;
-      const col = i < c.index ? 0x7dff8a : i === c.index ? 0xffe066 : 0x8a7aaa;
-      this.arrow(g, ax, cy - 100, row[i], col, i === c.index ? 30 : 24);
-    }
-    for (let i = 0; i < Bed.SEQS; i++) {
-      g.fillStyle(i < c.seq ? 0x7dff8a : 0x3a2060).fillCircle(cx - 30 + i * 30, cy + 150, 10);
-    }
-  }
-
-  private arrow(g: Phaser.GameObjects.Graphics, ax: number, ay: number, dir: number, col: number, r: number): void {
-    const rot = dir === UP ? -Math.PI / 2 : dir === DOWN ? Math.PI / 2 : dir === LEFT ? Math.PI : 0;
-    const p = (dx: number, dy: number) => ({
-      x: ax + dx * Math.cos(rot) - dy * Math.sin(rot),
-      y: ay + dx * Math.sin(rot) + dy * Math.cos(rot),
-    });
-    const a = p(r, 0);
-    const b = p(-r * 0.6, -r * 0.8);
-    const d = p(-r * 0.6, r * 0.8);
-    g.fillStyle(col).fillTriangle(a.x, a.y, b.x, b.y, d.x, d.y);
+    g.fillStyle(0x7ce35a, 1).fillRect(x, top + h - (h * (lo + Plants.ZONE)) / 1000, 30, (h * Plants.ZONE) / 1000);
+    const wh = (h * Math.min(1000, c.water)) / 1000;
+    g.fillStyle(0x2fb4ff, 0.85).fillRoundedRect(x + 5, top + h - wh, 20, Math.max(0, wh), 8);
+    g.lineStyle(4, 0x141414, 1).strokeRoundedRect(x, top, 30, h, 12);
   }
 }

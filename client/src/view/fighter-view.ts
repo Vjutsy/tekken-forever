@@ -52,8 +52,10 @@ export class FighterView {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly shadow: Phaser.GameObjects.Graphics;
   private readonly pen: Pen;
+  /** Draw somewhere else than the sim position (menu portraits): feet at (x, y), scaled. */
+  at: { x: number; y: number; s: number; facing: number } | null = null;
 
-  constructor(scene: Phaser.Scene, private readonly sim: MatchSim, private readonly idx: number) {
+  constructor(scene: Phaser.Scene, private sim: MatchSim, private readonly idx: number) {
     this.shadow = scene.add.graphics();
     this.g = scene.add.graphics();
     this.pen = new Pen(this.g);
@@ -65,12 +67,17 @@ export class FighterView {
     const hpx = me.y / 100;
     // Shadow stays on the floor.
     const s = clampf(1 - hpx / 400, 0.4, 1);
-    this.shadow.clear().fillStyle(0x000000, 0.35).fillEllipse(x, GROUND_Y, 92 * s, 14 * s, 16);
-
+    this.shadow.clear();
     const g = this.g;
     g.clear();
-    g.setPosition(x, GROUND_Y - hpx);
-    g.setScale(me.facing, 1);
+    if (this.at) {
+      g.setPosition(this.at.x, this.at.y);
+      g.setScale(this.at.facing * this.at.s, this.at.s);
+    } else {
+      this.shadow.fillStyle(0x000000, 0.35).fillEllipse(x, GROUND_Y, 92 * s, 14 * s, 16);
+      g.setPosition(x, GROUND_Y - hpx);
+      g.setScale(me.facing, 1);
+    }
     const pal = PALETTES[me.charId];
     const pose = this.pose(me);
     const flash = me.state === S.HITSTUN && me.sf < 3 ? 1.6 : 1;
@@ -80,6 +87,11 @@ export class FighterView {
     if (me.charId === 'glorp') this.drawGlorp(pal, pose, flash);
     else this.drawZix(pal, pose, flash);
     g.restore();
+  }
+
+  /** Switch to another sim (menu: a new fighter was picked). */
+  setSim(sim: MatchSim): void {
+    this.sim = sim;
   }
 
   setDepth(d: number): void {
@@ -284,7 +296,8 @@ export class FighterView {
 
   // ------------------------------------------------------------ characters
 
-  /** Glorp: a wobbly green jelly with rubber arms, one big eye on a stalk, and a jelly belly. */
+  /** Glorp (design variant C, "Здоровань"): a wide, squat green jelly with thick rubber arms,
+   *  big fists, one eye on a stalk, a single tooth, and a swallowed bolt in the belly. */
   private drawGlorp(pal: Palette, p: Pose, flash: number): void {
     const pen = this.pen;
     const t = this.sim.frame;
@@ -295,13 +308,13 @@ export class FighterView {
     // back limbs
     const fb = this.limb(v(-12, hipY), p.foot_b, 26, 24, 1, 16, dark);
     this.foot(fb, dark, 20);
-    const hb = this.limb(v(16, -100 * sq), p.hand_b, 34, 34, 1, 14, dark, true);
-    this.mitten(hb, dark, 12, false);
+    const hb = this.limb(v(16, -92 * sq), p.hand_b, 34, 34, 1, 18, dark, true);
+    this.mitten(hb, dark, 16, false);
     // body: wobble on the outline
     const wob = Math.sin(t * 0.18) * 2;
-    const c = v(0, -92 * sq + p.bob);
-    const rx = 48 + (1 - sq) * 14 + wob;
-    const ry = 64 * sq - wob;
+    const c = v(0, -84 * sq + p.bob);
+    const rx = 58 + (1 - sq) * 14 + wob;
+    const ry = 56 * sq - wob;
     pen.oEllipse(c, rx, ry, body);
     // jelly shine + belly with a swallowed bolt inside
     pen.ellipse(add(c, v(-18, -26 * sq)), 10, 16 * sq, lighten(body, 0.55));
@@ -320,15 +333,20 @@ export class FighterView {
     const stalkTop = add(c, v(8 + Math.sin(t * 0.1) * 3, -ry - 30));
     pen.oLine(add(c, v(4, -ry + 12)), stalkTop, body, 10);
     this.eye(stalkTop, 19, p.eyes, pal.eye, p.eyes === 'open' ? body : null);
-    this.mouth(add(c, v(24, -6 * sq)), p.mouth, 24);
+    this.mouth(add(c, v(28, -6 * sq)), p.mouth, 24);
+    if (p.mouth === 'neutral') {
+      // the one tooth that sticks out
+      pen.oTri(add(c, v(30, -4 * sq)), add(c, v(38, -4 * sq)), add(c, v(34, 5 * sq)), 0xffffff);
+    }
     // cheek spot
-    pen.circle(add(c, v(34, 6 * sq)), 5, pal.accent);
+    pen.circle(add(c, v(42, 6 * sq)), 6, pal.accent);
     // front arm last: rubber, stretches for the long punch
-    const hand = this.limb(v(18, -100 * sq + p.bob), p.hand_f, 34, 34, 1, 15, body, true);
-    this.mitten(hand, lighten(body, 0.08), 14, p.mouth === 'grin');
+    const hand = this.limb(v(22, -92 * sq + p.bob), p.hand_f, 34, 34, 1, 20, body, true);
+    this.mitten(hand, lighten(body, 0.08), 19, p.mouth === 'grin');
   }
 
-  /** Zix: small and twitchy, three eyes, antenna, spindly limbs, boots and a jet backpack. */
+  /** Zix (design variant B, "Шолом-акваріум"): small and twitchy, three eyes under a glass
+   *  dome helmet with a grey rim, antenna, spindly limbs, boots and a jet backpack. */
   private drawZix(pal: Palette, p: Pose, flash: number): void {
     const pen = this.pen;
     const t = this.sim.frame;
@@ -357,16 +375,28 @@ export class FighterView {
     pen.rect(c.x - 5, c.y + 29 * sq, 10, 9, 0xffe066);
     const ff = this.limb(v(8, hipY), p.foot_f, 32, 30, 1, 10, darken(body, 0.08));
     this.boot(ff, darken(accent, 0.2));
-    // antenna
-    const ant = add(c, v(-2 + Math.sin(t * 0.25) * 4, -53 * sq - 32));
-    pen.oLine(add(c, v(0, -48 * sq)), ant, dark, 4, 3);
+    // antenna on top of the dome
+    const domeC = add(c, v(0, -20 * sq));
+    const domeR = 38;
+    const ant = add(domeC, v(-2 + Math.sin(t * 0.25) * 4, -domeR * sq - 30));
+    pen.oLine(add(domeC, v(0, -domeR * sq)), ant, dark, 4, 3);
     pen.oCircle(ant, 7, t % 40 < 20 ? accent : lighten(accent, 0.5), 3);
-    // three eyes, slightly out of sync (blink)
+    // three eyes, slightly out of sync (blink), seen through the glass
     for (let k = 0; k < 3; k++) {
       const blink = (t + k * 17) % 150 < 6;
       this.eye(add(c, v(-8 + k * 13, -24 * sq + (k % 2) * -9)), 8, blink ? 'squint' : p.eyes, pal.eye);
     }
     this.mouth(add(c, v(15, 8 * sq)), p.mouth, 18);
+    // glass dome: a pale tint, an ink edge and two shine marks, then the grey rim
+    const g = this.g;
+    g.fillStyle(0xc7aeff, 0.28).slice(domeC.x, domeC.y, domeR, Math.PI, 0, false).fillPath();
+    g.lineStyle(OUTLINE, INK, 1).beginPath();
+    g.arc(domeC.x, domeC.y, domeR, Math.PI, 0, false);
+    g.strokePath();
+    pen.arc(domeC, domeR - 8, Math.PI * 1.12, Math.PI * 1.38, 0xffffff, 4, 0.9);
+    pen.circle(add(domeC, v(-domeR * 0.72, -domeR * 0.15)), 3, 0xffffff, 0.9);
+    pen.oRect(domeC.x - domeR - 6, domeC.y - 3, (domeR + 6) * 2, 8, 0xb8c0cc, 3);
+    pen.rect(domeC.x - domeR - 2, domeC.y - 2, (domeR + 2) * 2, 2, 0xffffff, 0.8);
     const hand = this.limb(v(14, -110 * sq + p.bob), p.hand_f, 30, 30, -1, 9, body);
     pen.oCircle(hand, 9, accent, 3);
   }
