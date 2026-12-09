@@ -42,7 +42,7 @@ for (const t of [1500, 3000, 3000, 4000]) {
   await page.waitForTimeout(t);
   await page.screenshot({ path: join(out, `match-${Date.now()}.png`) });
 }
-// The whole day with CPUs: schedule → chores → summary → fight.
+// The whole day with CPUs: chores → summary → fight.
 await page.goto(`http://localhost:${port}/?demo=1&day=1&seed=7`);
 const active = () => page.evaluate(() => window.__game?.scene.getScenes(true).map((x) => x.scene.key).join(','));
 const waitFor = async (key: string, ms = 60000) => {
@@ -53,10 +53,6 @@ const waitFor = async (key: string, ms = 60000) => {
   }
   throw new Error(`scene ${key} did not start`);
 };
-await page.waitForTimeout(1200);
-await page.screenshot({ path: join(out, 'day-1-schedule.png') });
-await page.waitForTimeout(3500);
-await page.screenshot({ path: join(out, 'day-2-schedule-haggle.png') });
 await waitFor('chores');
 await page.waitForTimeout(1200);
 await page.screenshot({ path: join(out, 'day-3-chore-intro.png') });

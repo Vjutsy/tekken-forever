@@ -2,7 +2,6 @@
 import Phaser from 'phaser';
 import { RAGE_BONUS, RAGE_MAX, ROUNDS_TO_WIN, type MatchSim, type SimEvent } from '../sim/match-sim.ts';
 import { FONT } from './theme.ts';
-import { buffEffects } from './buff-text.ts';
 
 const W = 1280;
 
@@ -11,7 +10,6 @@ export class Hud {
   private readonly names: Phaser.GameObjects.Text[];
   private readonly combos: Phaser.GameObjects.Text[];
   private readonly rageTxt: Phaser.GameObjects.Text[];
-  private readonly buffTxt: Phaser.GameObjects.Text[];
   private readonly windTxt: Phaser.GameObjects.Text[];
   private readonly timer: Phaser.GameObjects.Text;
   private readonly banner: Phaser.GameObjects.Text;
@@ -30,15 +28,6 @@ export class Hud {
     ];
     this.combos = [txt(40, 170, 40, '#ffe066'), txt(W - 40, 170, 40, '#ffe066').setOrigin(1, 0)];
     this.rageTxt = [txt(30, 112, 18, '#ff9a6a'), txt(W - 30, 112, 18, '#ff9a6a').setOrigin(1, 0)];
-    const buff = (i: number) => {
-      const b = sim.f[i].buff;
-      const eff = buffEffects(b);
-      return b.label ? `${b.label}${eff.length ? ': ' + eff.join(', ') : ''}` : '';
-    };
-    this.buffTxt = [
-      txt(30, 136, 16, '#d8c8ff').setText(buff(0)),
-      txt(W - 30, 136, 16, '#d8c8ff').setText(buff(1)).setOrigin(1, 0),
-    ];
     this.windTxt = [txt(40, 230, 30, '#9ad8ff'), txt(W - 40, 230, 30, '#9ad8ff').setOrigin(1, 0)];
     this.timer = txt(W / 2, 22, 48).setOrigin(0.5, 0);
     this.banner = txt(W / 2, 300, 84, '#ffe066').setOrigin(0.5).setStroke('#2a0b4a', 14);

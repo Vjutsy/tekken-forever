@@ -12,7 +12,7 @@ README and in-game text are in Ukrainian; code, comments and this file in Englis
   - `src/sim/` — deterministic simulation. **No Phaser, no DOM, no floats in state, no Math.random, no clocks.**
   - `src/view/` — drawing only (Phaser Graphics/Text); reads the sim, never writes to it. Floats are fine.
   - `src/input/` — keyboard/gamepad/touch → `InputBits`, plus the CPU opponent (`InputSource`)
-  - `src/scenes/` — Phaser scenes: menu → schedule → chores → match (fixed 60 Hz step loops)
+  - `src/scenes/` — Phaser scenes: menu → chores → match (fixed 60 Hz step loops)
   - `tests/` — Vitest suites (`*.test.ts`)
   - `tools/screenshots.ts` — opens the built game in headless Chrome and saves PNGs
 - `server/` — Node.js lobby + WebRTC signaling (room codes), `ws` only. TypeScript run
@@ -50,17 +50,17 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 
 ## The day (game loop before the fight)
 
-1. **Schedule** (`sim/schedule.ts`): 8 in-game hours (every 3 h). Players take turns proposing;
-   the other accepts or counters. After 3 rejections the hour is random (seeded).
-   Each fighter has its own buff/debuff per hour (`hours` in `fighter-defs.ts`).
-2. **Chores** (`sim/chores.ts`): 3 random of 6 mini-games, both players race on the same seed.
+(The owner removed the schedule / fight-hour step and hour buffs on 2026-12-09: it got in the way.
+Don't bring it back unless asked; it is in git history.)
+
+1. **Chores** (`sim/chores.ts`): 3 random of 6 mini-games, both players race on the same seed.
    Once one finishes, the other has `RUSH_FRAMES` left. `input/chore-bot.ts` plays them (CPU, tests).
-3. **Rage**: faster per chore = more starting rage (`choresResult`). Rage only decays in the fight
+2. **Rage**: faster per chore = more starting rage (`choresResult`). Rage only decays in the fight
    (`RAGE_DECAY`), full rage = +50% damage, given once at the match start.
-4. **Head start**: whoever finished all chores first strikes first; the other is `winded`
+3. **Head start**: whoever finished all chores first strikes first; the other is `winded`
    (ignores input) for `HEADSTART_FRAMES` of round 1.
 
-`MatchSim(c1, c2, { rage, slot, first })` takes all of it. `?demo=1&day=1` runs the day with CPUs.
+`MatchSim(c1, c2, { rage, first })` takes all of it. `?demo=1&day=1` runs the day with CPUs.
 
 ## Online
 
@@ -73,7 +73,7 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
   `server/src/index.ts` with `STATIC_DIR=client/dist`, so the lobby also serves the game.
 - `src/net/peer-msg.ts` — client↔client messages, sent through the server's `relay`. Every
   game message carries `g` (the game seed) so late packets from an earlier game are dropped.
-- Online day: schedule actions are sent as `sch`; each player runs only their own chore and
+- Online day: each player runs only their own chore and
   sends progress + final time (`chore`); the fight runs on rollback and both sides compare
   state hashes every 30 frames (`sum`) to detect desyncs.
 - `node client/tools/online-e2e.ts fight|day` (after `npm run build`) starts the server and two
@@ -93,7 +93,7 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 - [x] Local play: 2 players on one device, vs CPU, touch controls
 - [x] Lobby server with room codes + signaling relay
 - [x] Port from Godot to Phaser 4 + TypeScript (history: the Godot version is in git before this)
-- [x] The day: schedule haggling with hour buffs, chore mini-games, rage meter, head start
+- [x] The day: chore mini-games, rage meter, head start (schedule step removed)
 - [x] Lobby client screen (create / join by code), online day and fight over the server relay
 - [x] Rollback netcode (input delay 2 frames, predict, rewind with saveState/loadState)
 - [ ] WebRTC data channel (direct connection, server relay as fallback)

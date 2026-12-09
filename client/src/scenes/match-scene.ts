@@ -10,7 +10,7 @@ import { FighterView } from '../view/fighter-view.ts';
 import { StageView } from '../view/stage-view.ts';
 import { Hud } from '../view/hud.ts';
 import { button } from './button.ts';
-import { nextSeed, startOnline, type DayConfig, type Online } from './flow.ts';
+import { nextSeed, startDay, startOnline, type DayConfig, type Online } from './flow.ts';
 import { RollbackSession } from '../net/rollback.ts';
 import { net } from '../net/net-client.ts';
 import { hashState, type SimState } from '../sim/match-sim.ts';
@@ -26,12 +26,10 @@ export interface MatchConfig {
   demo?: boolean;
   /** starting rage of each player (from the chores), 0..RAGE_MAX */
   rage?: [number, number];
-  /** schedule slot (hour buffs) */
-  slot?: number;
   /** who finished the chores first (head start) */
   first?: number;
   seed?: number;
-  /** came through the whole day (schedule → chores); rematch starts a new day */
+  /** came through the whole day (chores); rematch starts a new day */
   day?: boolean;
   /** online game: which player this device is */
   online?: Online;
@@ -82,8 +80,8 @@ export class MatchScene extends Phaser.Scene {
 
   create(): void {
     const { c1, c2, vsCpu, touch, demo } = this.cfg;
-    const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage, slot: this.cfg.slot, first: this.cfg.first }));
-    this.stage = new StageView(this, sim, this.cfg.slot);
+    const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage, first: this.cfg.first }));
+    this.stage = new StageView(this, sim);
     this.fighters = [new FighterView(this, sim, 0), new FighterView(this, sim, 1)];
     this.hud = new Hud(this, sim);
     this.touch = new TouchControls(this, touch);
@@ -173,7 +171,7 @@ export class MatchScene extends Phaser.Scene {
     }
     if (day) {
       const next: DayConfig = { c1, c2, vsCpu, touch, demo, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
-      this.scene.start('schedule', next);
+      startDay(this, next);
       return;
     }
     this.scene.restart(this.cfg);

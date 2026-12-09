@@ -6,13 +6,13 @@ import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import { sfx } from '../view/sfx.ts';
 import type { MatchConfig } from './match-scene.ts';
-import type { DayConfig } from './flow.ts';
+import { startDay, type DayConfig } from './flow.ts';
 import type { LobbyConfig } from './lobby-scene.ts';
 
 export class MenuScene extends Phaser.Scene {
   private picks = [0, 1];
   private touch = false;
-  /** whole day (schedule → chores → fight) or straight to the fight */
+  /** whole day (chores → fight) or straight to the fight */
   private day = true;
 
   constructor() {
@@ -52,7 +52,7 @@ export class MenuScene extends Phaser.Scene {
       this.day = !this.day;
       dayLabel();
     }, { size: 19, fill: 0x2c1450 });
-    const dayLabel = () => dayBtn.setLabel(this.day ? 'Повний день: розклад,\nсправи, бій' : 'Тільки бій');
+    const dayLabel = () => dayBtn.setLabel(this.day ? 'Повний день:\nсправи, бій' : 'Тільки бій');
     dayLabel();
     const touchBtn = button(this, W / 2 + 145, 560, 270, 56, '', () => {
       this.touch = !this.touch;
@@ -93,7 +93,7 @@ export class MenuScene extends Phaser.Scene {
     const c2 = ORDER[this.picks[1]];
     if (this.day) {
       const day: DayConfig = { c1, c2, vsCpu, touch: this.touch, seed: Date.now() & 0x7fffffff };
-      this.scene.start('schedule', day);
+      startDay(this, day);
       return;
     }
     const cfg: MatchConfig = { c1, c2, vsCpu, touch: this.touch };

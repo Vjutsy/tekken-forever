@@ -27,7 +27,7 @@ const OUTRO = 120;
 type Phase = 'intro' | 'play' | 'outro' | 'summary';
 
 export class ChoresScene extends Phaser.Scene {
-  private cfg!: DayConfig & { slot: number };
+  private cfg!: DayConfig;
   private list: ChoreId[] = [];
   private idx = 0;
   private race!: ChoreRace;
@@ -55,7 +55,7 @@ export class ChoresScene extends Phaser.Scene {
     super('chores');
   }
 
-  init(cfg: DayConfig & { slot: number }): void {
+  init(cfg: DayConfig): void {
     this.cfg = cfg;
     this.list = pickChores(cfg.seed);
     this.idx = 0;
@@ -300,9 +300,9 @@ export class ChoresScene extends Phaser.Scene {
 
   private toFight(): void {
     if (!this.result) return;
-    const { c1, c2, vsCpu, touch, demo, seed, slot, online } = this.cfg;
+    const { c1, c2, vsCpu, touch, demo, seed, online } = this.cfg;
     const cfg: MatchConfig = {
-      c1, c2, vsCpu, touch, demo, seed, slot, rage: this.result.rage, first: this.result.first, day: true, online,
+      c1, c2, vsCpu, touch, demo, seed, rage: this.result.rage, first: this.result.first, day: true, online,
     };
     this.scene.start('match', cfg);
   }

@@ -53,18 +53,6 @@ export interface MoveDef extends HitProps {
   name?: string;
 }
 
-/**
- * Buff or debuff for one in-game hour. Percents are ints; missing = 0.
- * dmg: more damage dealt; def: less damage taken; speed: walk speed; rage: extra starting rage.
- */
-export interface HourBuff {
-  label: string;
-  dmg?: number;
-  def?: number;
-  speed?: number;
-  rage?: number;
-}
-
 export interface FighterDef {
   id: string;
   name: string;
@@ -81,8 +69,6 @@ export interface FighterDef {
   /** checked in this order */
   specials: readonly string[];
   moves: Readonly<Record<string, MoveDef>>;
-  /** one entry per schedule slot: 0:00, 3:00 … 21:00 */
-  hours: readonly HourBuff[];
 }
 
 export const GLORP: FighterDef = {
@@ -99,17 +85,6 @@ export const GLORP: FighterDef = {
   jump_vx: 380,
   gravity: 90,
   specials: ['bounce_h', 'bounce_l', 'stretch_h', 'stretch_l'],
-  // Glorp is a morning jelly: fresh after breakfast, melts in the afternoon sun.
-  hours: [
-    { label: 'Спить як желе', speed: -15 },
-    { label: 'Глибокий сон', dmg: -10 },
-    { label: 'Ранкова зарядка', speed: 15 },
-    { label: 'Ситний сніданок', dmg: 15 },
-    { label: 'Звичайний полудень' },
-    { label: 'Розтанув на сонці', def: -15 },
-    { label: 'Вечеря загартувала', def: 10 },
-    { label: 'Позіхає', dmg: -10 },
-  ],
   moves: {
     '5L': { startup: 4, active: 3, recovery: 7, box: [20, 110, 100, 140],
       dmg: 30, hitstun: 13, blockstun: 9, push: 700, guard: 'mid',
@@ -162,17 +137,6 @@ export const ZIX: FighterDef = {
   jump_vx: 430,
   gravity: 92,
   specials: ['blink_h', 'blink_l', 'bubble_h', 'bubble_l'],
-  // Zix is a night owl: sharp after midnight, useless in the morning.
-  hours: [
-    { label: 'Опівнічний телепорт', dmg: 15 },
-    { label: 'Нічна зміна', speed: 15 },
-    { label: 'Ще не прокинувся', speed: -15 },
-    { label: 'Кава не подіяла', dmg: -10 },
-    { label: 'Звичайний полудень' },
-    { label: 'Сонце сліпить три ока', def: -10 },
-    { label: 'Сутінкова злість', rage: 200 },
-    { label: 'Розігрівся', def: 10 },
-  ],
   moves: {
     '5L': { startup: 3, active: 2, recovery: 7, box: [15, 100, 85, 125],
       dmg: 25, hitstun: 12, blockstun: 8, push: 650, guard: 'mid',

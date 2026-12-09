@@ -76,14 +76,6 @@ await b.screenshot({ path: join(out, '2-guest-typed.png') });
 await b.keyboard.press('Enter');
 
 if (mode === 'day') {
-  await waitScene(a, 'schedule');
-  await waitScene(b, 'schedule');
-  await a.waitForTimeout(800);
-  await a.keyboard.press('KeyD');
-  await a.keyboard.press('KeyJ'); // host proposes 9:00
-  await a.waitForTimeout(800);
-  await b.screenshot({ path: join(out, '3-guest-sees-proposal.png') });
-  await b.keyboard.press('KeyK'); // guest accepts
   await waitScene(a, 'chores');
   await waitScene(b, 'chores');
   await a.waitForTimeout(2500);
