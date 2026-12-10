@@ -254,6 +254,31 @@ export function choresResult(times: readonly (readonly [ChoreTime, ChoreTime])[]
   return { rage: [Math.min(rage[0], RAGE_MAX), Math.min(rage[1], RAGE_MAX)], first, totals };
 }
 
+/** Rage shown live during the chores (top bar). */
+export interface LiveRage {
+  /** rage already earned from finished chores (what choresResult gives) */
+  banked: [number, number];
+  /** the current chore's share, growing with progress; settles to choreRage when it ends */
+  pending: [number, number];
+}
+
+/**
+ * Rage so far: finished chores plus the current chore's share scaled by progress
+ * (0..1000 per player). Never more than RAGE_MAX in total.
+ */
+export function liveRage(
+  times: readonly (readonly [ChoreTime, ChoreTime])[], prog: readonly [number, number],
+): LiveRage {
+  const banked = choresResult(times).rage;
+  const share = div(RAGE_MAX, CHORES_PER_MATCH);
+  const pending: [number, number] = [0, 0];
+  for (let i = 0; i < 2; i++) {
+    const p = Math.max(0, Math.min(1000, prog[i]));
+    pending[i] = Math.max(0, Math.min(div(share * p, 1000), RAGE_MAX - banked[i]));
+  }
+  return { banked, pending };
+}
+
 /** How long the CPU takes for a chore: a typical time ± 25%, seeded. */
 export function cpuChoreFrames(id: ChoreId, seed: number, skill = 100): number {
   const typical: Record<ChoreId, number> = {

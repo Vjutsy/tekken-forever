@@ -56,6 +56,12 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 (The owner removed the schedule / fight-hour step and hour buffs on 2026-12-09: it got in the way.
 Don't bring it back unless asked; it is in git history.)
 
+0. **Face-off** (`scenes/face-off-timeline.ts` timing, `view/face-off-view.ts` drawing): ~3.7 s quarrel
+   before the first chore (glare, steam, shaking fists, red faces via `FighterView.anger`). Skippable
+   locally, never online (each side times its own chores).
+   Before each chore: tutorial card (`view/chore-tutorial-view.ts`, key demo from `scenes/chore-intro.ts`),
+   then a 3-2-1 countdown. The top bar shows live rage (`liveRage` in `sim/chores.ts`): banked from
+   finished chores + the current chore's share growing with progress.
 1. **Chores** (`sim/chores.ts`): 3 random of the owner's 4 (dishes, sweep, papers, plants), both players race on the same seed.
    Art: `src/assets/chores/*.svg` from the design canvas (layers bg, back, frame fN, front; viewBox
    -190 -240 420 260), stacked by `view/chore-view.ts`; the design thread can regenerate them.
