@@ -38,7 +38,6 @@ export class ChoreTutorial {
   private readonly caps: Phaser.GameObjects.Text[] = [];
   private readonly chips: Phaser.GameObjects.Text[] = [];
   private demo: Phaser.GameObjects.Image[][] = [];
-  private demoMask: Phaser.GameObjects.Graphics;
   private id: ChoreId = 'dishes';
   private rows: TutorialKeys[] = [];
 
@@ -57,7 +56,6 @@ export class ChoreTutorial {
     for (let i = 0; i < 2; i++) {
       this.chips.push(text(18, '#141414').setOrigin(1, 0.5).setPadding(16, 6, 16, 6));
     }
-    this.demoMask = scene.make.graphics({}, false).fillRect(DEMO.x, DEMO.y, DEMO.w, DEMO.h);
     this.hide();
   }
 
@@ -72,7 +70,7 @@ export class ChoreTutorial {
     const key = (l: string) => `${id}-${fighter}-${l}`;
     const img = (k: string) => this.scene.textures.exists(k)
       ? this.scene.add.image(DEMO.x, DEMO.y + DEMO.h - 4, k).setOrigin(0, 1).setScale(s).setDepth(41)
-        .setMask(this.demoMask.createGeometryMask())
+        .setCrop(...demoCrop(this.scene.textures.getFrame(k), s))
       : null;
     const back = CHORE_LAYERS[id].includes('back') ? img(key('back')) : null;
     const frames: Phaser.GameObjects.Image[] = [];
@@ -222,4 +220,12 @@ export class ChoreTutorial {
     g.fillStyle(0xffd9a8, 1).fillRoundedRect(x - 9, y - 6, 18, 40, 9).fillRoundedRect(x - 6, y + 18, 34, 26, 10);
     g.lineStyle(3.5, INK, 1).strokeRoundedRect(x - 9, y - 6, 18, 40, 9).strokeRoundedRect(x - 6, y + 18, 34, 26, 10);
   }
+}
+
+/** Crop (in texture pixels) that keeps a bottom-left anchored image inside the demo box.
+ * Phaser 4 has no geometry masks in WebGL, and a crop is cheaper anyway. */
+function demoCrop(f: Phaser.Textures.Frame, scale: number): [number, number, number, number] {
+  const w = Math.min(f.width, DEMO.w / scale);
+  const h = Math.min(f.height, DEMO.h / scale);
+  return [0, f.height - h, w, h];
 }
