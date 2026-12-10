@@ -386,6 +386,11 @@ export class ChoresScene extends Phaser.Scene {
     g.fillStyle(0x000000, 1).fillRect(0, 600, 1280, 6);
     T.h0.setText(this.keyHint(0));
     T.h1.setText(this.keyHint(1));
+    if (this.cfg.touch && !this.cfg.demo) {
+      // keep the touch player's hint clear of the on-screen stick (left) and buttons (right)
+      const mine = this.cfg.online ? this.me : 0;
+      (mine === 0 ? T.h0 : T.h1).setPosition(270, 660).setOrigin(0, 0.5);
+    }
     for (let i = 0; i < 2; i++) {
       const waitingFor = prog[i] >= 1000 && prog[1 - i] < 1000;
       if (waitingFor) (i === 0 ? T.h0 : T.h1).setText(`${names[i]} уже чекає…`);
