@@ -144,8 +144,8 @@ export class CpuAI implements InputSource {
       else this.set(fwd, 16, true);
     } else if (dist > 170) {
       if (glorp && r < 25) this.motion([2, 3, 6], L, fwd);
-      else if (!glorp && r < 20) this.motion([2, 3, 6], L, fwd);
-      else if (!glorp && r < 30) this.motion([2, 1, 4], L, fwd);
+      else if (!glorp && r < 28) this.motion([2, 3, 6], r < 20 ? L : H, fwd);
+      else if (!glorp && r < 36) this.motion([2, 1, 4], L, fwd);
       else if (glorp && r < 32) this.motion([2, 1, 4], L, fwd);
       else if (r < 60) this.set(fwd, 10, true);
       else if (r < 70) this.set(UP | fwd, 1, false);
