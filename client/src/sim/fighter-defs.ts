@@ -54,6 +54,14 @@ export interface ComboString {
   moves: readonly string[];
 }
 
+/** A comic, bloodless finisher, done in the «ДОБИВАЙ!» window after the match-deciding KO. */
+export interface Finisher {
+  name: string;
+  /** numpad directions in order (5 = let go of the stick), then press `btn` */
+  seq: readonly number[];
+  btn: number;
+}
+
 export interface MoveDef extends HitProps {
   startup: number;
   active: number;
@@ -100,6 +108,7 @@ export interface FighterDef {
   commands: readonly Command[];
   /** dial-in combo strings, for the move list, the CPU and the announcer */
   combos: readonly ComboString[];
+  finisher: Finisher;
   moves: Readonly<Record<string, MoveDef>>;
 }
 
@@ -126,6 +135,8 @@ export const GLORP: FighterDef = {
     { name: 'Гумовий батіг', moves: ['whip1', 'whip2', 'whip3'] },
     { name: 'Желе-молот', moves: ['hammer1', 'hammer2'] },
   ],
+  // Glorp leaps on the opponent and sets them in a wobbly jelly pudding.
+  finisher: { name: 'Желейний пудинг', seq: [2, 5, 2, 6], btn: H },
   moves: {
     '5L': { startup: 4, active: 3, recovery: 7, box: [20, 110, 100, 140],
       dmg: 30, hitstun: 13, blockstun: 9, push: 700, guard: 'mid',
@@ -220,6 +231,8 @@ export const ZIX: FighterDef = {
     { name: 'Акваріумний удар', moves: ['bonk', 'tentacle', 'splash'] },
     { name: 'Обхідний блінк', moves: ['feint', 'blinkstr'] },
   ],
+  // Zix shrinks the opponent with the third eye and keeps them in a fishbowl.
+  finisher: { name: 'Квиток в акваріум', seq: [4, 5, 4, 6], btn: L },
   moves: {
     '5L': { startup: 3, active: 2, recovery: 7, box: [15, 100, 85, 125],
       dmg: 25, hitstun: 12, blockstun: 8, push: 650, guard: 'mid',

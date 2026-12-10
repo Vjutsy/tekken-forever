@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DOWN, H, L, LEFT, RIGHT, UP } from '../src/sim/input-bits.ts';
-import { INTRO_FRAMES, MatchSim, P, ROUND_END_FRAMES, STAGE_L, STAGE_R, THROW_DMG, U } from '../src/sim/match-sim.ts';
+import { FINISH_FRAMES, INTRO_FRAMES, MatchSim, P, ROUND_END_FRAMES, STAGE_L, STAGE_R, THROW_DMG, U } from '../src/sim/match-sim.ts';
 import { S } from '../src/sim/fighter.ts';
 import { CpuAI } from '../src/input/cpu-ai.ts';
 import { feed, fight, motion, place, run } from './helpers.ts';
@@ -219,11 +219,15 @@ describe('rounds', () => {
       sim.f[1].health = 10;
       sim.step(L, 0);
       run(sim, 30);
-      expect(sim.phase).toBe(P.ROUND_END);
-      run(sim, ROUND_END_FRAMES);
       if (r === 0) {
+        expect(sim.phase).toBe(P.ROUND_END);
+        run(sim, ROUND_END_FRAMES);
         expect(sim.round_no).toBe(2);
         run(sim, INTRO_FRAMES);
+      } else {
+        // The match-deciding KO opens the finisher window; no finisher → the match just ends.
+        expect(sim.phase).toBe(P.FINISH_ME);
+        run(sim, FINISH_FRAMES + 60);
       }
     }
     expect(sim.phase).toBe(P.MATCH_END);
