@@ -39,6 +39,11 @@ export function mul(c: number, k: number): number {
   return k === 1 ? c : rgb(ch(c, 16) * k, ch(c, 8) * k, ch(c, 0) * k);
 }
 
+/** Blends color a toward b by t (0..1). */
+export function mix(a: number, b: number, t: number): number {
+  return rgb(...([16, 8, 0].map((s) => lerpf(ch(a, s), ch(b, s), t)) as [number, number, number]));
+}
+
 /** Cartoon ink: the outline color and width of every outlined shape. */
 export const INK = 0x16081a;
 export const OUTLINE = 4;

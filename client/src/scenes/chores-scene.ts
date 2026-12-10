@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { getDef } from '../sim/fighter-defs.ts';
 import {
-  CHORE_INFO, CHORES_PER_MATCH, CHORE_LIMIT, ChoreRace, RUSH_FRAMES, type ChoreTime, choresResult, pickChores,
+  CHORE_INFO, CHORES_PER_MATCH, CHORE_LIMIT, ChoreRace, RUSH_FRAMES, type ChoreTime, choresResult, liveRage, pickChores,
   type ChoreId, type ChoresResult,
 } from '../sim/chores.ts';
 import { RAGE_BONUS, RAGE_MAX } from '../sim/match-sim.ts';
@@ -19,20 +19,36 @@ import { P_COLORS, P_CSS, fmtSeconds, type DayConfig } from './flow.ts';
 import type { MatchConfig } from './match-scene.ts';
 import { net } from '../net/net-client.ts';
 import { sfx } from '../view/sfx.ts';
+import { FaceOffView } from '../view/face-off-view.ts';
+import { ChoreTutorialView } from '../view/chore-tutorial-view.ts';
+import { canSkipFaceOff } from './face-off-timeline.ts';
+import {
+  COUNT_FRAMES, GO_FRAMES, TUTORIAL_FRAMES, countdownLabel, tutorialCanSkip, type KeySlot,
+} from './chore-intro.ts';
 
 const STEP_MS = 1000 / 60;
+/** Width of each rage meter in the top bar. */
+const RAGE_W = 450;
 const cssColor = (id: string) => `#${fighterColor(id).toString(16).padStart(6, '0')}`;
-const INTRO = 110;
 const OUTRO = 120;
 
-type Phase = 'intro' | 'play' | 'outro' | 'summary';
+/** faceoff (once, the quarrel) → per chore: tutorial → count (3-2-1) → play → outro; then summary */
+type Phase = 'faceoff' | 'tutorial' | 'count' | 'play' | 'outro' | 'summary';
 
 export class ChoresScene extends Phaser.Scene {
   private cfg!: DayConfig;
   private list: ChoreId[] = [];
   private idx = 0;
   private race!: ChoreRace;
-  private phase: Phase = 'intro';
+  private phase: Phase = 'tutorial';
+  private faceOff: FaceOffView | null = null;
+  private tutorials: ChoreTutorialView[] = [];
+  /** frames left of "ВПЕРЕД!" after the countdown */
+  private goT = 0;
+  /** rage shown in the top bar, eased toward the live value (view only) */
+  private shownRage = [0, 0];
+  private rageFlash = [0, 0];
+  private lastBanked = [0, 0];
   private t = 0;
   private times: [ChoreTime, ChoreTime][] = [];
   private views: ChoreView[] = [];
@@ -57,7 +73,7 @@ export class ChoresScene extends Phaser.Scene {
   }
 
   private hud!: Phaser.GameObjects.Graphics;
-  private hudTxt: Record<'n0' | 'n1' | 'pill' | 'h0' | 'h1' | 'rush', Phaser.GameObjects.Text> | null = null;
+  private hudTxt: Record<'n0' | 'n1' | 'pill' | 'h0' | 'h1' | 'rush' | 'r0' | 'r1', Phaser.GameObjects.Text> | null = null;
 
   preload(): void {
     preloadChoreArt(this);
@@ -72,6 +88,12 @@ export class ChoresScene extends Phaser.Scene {
     this.summary = [];
     this.result = null;
     this.peerFinal = new Map();
+    this.shownRage = [0, 0];
+    this.rageFlash = [0, 0];
+    this.lastBanked = [0, 0];
+    this.faceOff = null;
+    this.tutorials = [];
+    this.goT = 0;
   }
 
   private get me(): number {
@@ -100,9 +122,10 @@ export class ChoresScene extends Phaser.Scene {
         if (cfg.online) net().close();
         this.scene.start('menu');
       }
-      if ((code === 'Enter' || code === 'KeyJ' || code === 'Space') && this.phase === 'summary') this.toFight();
+      if (code === 'Enter' || code === 'KeyJ' || code === 'Space') this.skip();
     });
     const offs = [off];
+    this.input.on('pointerdown', () => this.skip());
     if (cfg.online) {
       const n = net();
       offs.push(n.onPeer((m) => {
@@ -123,6 +146,31 @@ export class ChoresScene extends Phaser.Scene {
     }
     this.events.once('shutdown', () => offs.forEach((f) => f()));
     this.startChore();
+    // the quarrel before the first chore
+    this.faceOff = new FaceOffView(this, [cfg.c1, cfg.c2], canSkipFaceOff(cfg));
+    this.phase = 'faceoff';
+  }
+
+  /** J / Enter / Space / tap: skip what can be skipped. */
+  private skip(): void {
+    if (this.phase === 'summary') this.toFight();
+    else if (this.phase === 'faceoff' && canSkipFaceOff(this.cfg)) this.endFaceOff();
+    else if (this.phase === 'tutorial' && tutorialCanSkip(this.t, !!this.cfg.online)) this.beginCount();
+  }
+
+  private endFaceOff(): void {
+    this.faceOff?.destroy();
+    this.faceOff = null;
+    this.phase = 'tutorial';
+    this.t = 0;
+  }
+
+  private beginCount(): void {
+    for (const v of this.tutorials) v.destroy();
+    this.tutorials = [];
+    this.phase = 'count';
+    this.t = COUNT_FRAMES;
+    sfx.click();
   }
 
   private startChore(): void {
@@ -135,25 +183,45 @@ export class ChoresScene extends Phaser.Scene {
     this.peerProg = 0;
     this.peerDone = false;
     this.sentFinal = false;
-    void names;
     const fighters = [this.cfg.c1, this.cfg.c2];
     this.views = [0, 1].map((i) => new ChoreView(this, i * (PANEL_W + 8), 110, id, fighters[i]));
-    this.phase = 'intro';
-    this.t = INTRO;
+    this.phase = 'tutorial';
+    this.t = 0;
+    for (const v of this.tutorials) v.destroy();
+    const step = `Справа ${this.idx + 1} з ${CHORES_PER_MATCH}`;
+    this.tutorials = [0, 1].map((i) => {
+      const k = this.keySet(i);
+      const who = k === 'CPU' ? `${names[i]} (CPU)` : names[i];
+      return new ChoreTutorialView(this, i * (PANEL_W + 8), 110, id, k === 'CPU' ? this.layout(i === 0) : k, who, step);
+    });
     this.heard = [0, 1].map(() => ({ step: 0, mistakes: 0, done: false }));
     this.hudTxt?.pill.setText(`Справа ${this.idx + 1} з ${CHORES_PER_MATCH} · ${CHORE_INFO[id].name}`);
   }
 
   private stepOnce(): void {
     switch (this.phase) {
-      case 'intro':
+      case 'faceoff':
         this.inputs.forEach((i) => i.read());
-        if (--this.t <= 0) {
-          this.phase = 'play';
-          sfx.bell();
-        }
+        this.faceOff?.tick();
+        if (this.faceOff?.done) this.endFaceOff();
         break;
+      case 'tutorial':
+        this.inputs.forEach((i) => i.read());
+        if (++this.t >= TUTORIAL_FRAMES) this.beginCount();
+        break;
+      case 'count': {
+        this.inputs.forEach((i) => i.read());
+        const before = countdownLabel(this.t);
+        this.t -= 1;
+        if (this.t <= 0) {
+          this.phase = 'play';
+          this.goT = GO_FRAMES;
+          sfx.bell();
+        } else if (countdownLabel(this.t) !== before) sfx.click();
+        break;
+      }
       case 'play': {
+        if (this.goT > 0) this.goT -= 1;
         if (this.cfg.online) {
           this.playOnline();
           break;
@@ -219,6 +287,14 @@ export class ChoresScene extends Phaser.Scene {
       this.touch.draw();
       return;
     }
+    if (this.phase === 'faceoff' && this.faceOff) {
+      for (const v of this.tutorials) v.setVisible(false);
+      this.faceOff.draw();
+      this.drawHud();
+      this.banner.setVisible(false);
+      this.touch.draw();
+      return;
+    }
     const r = this.race;
     if (this.cfg.online) {
       const me = this.me;
@@ -236,9 +312,14 @@ export class ChoresScene extends Phaser.Scene {
     }
     this.drawHud();
     this.playSounds();
-    const info = CHORE_INFO[this.list[this.idx]];
-    if (this.phase === 'intro') {
-      this.banner.setText(`${info.name}!\n${this.t > 40 ? 'Приготуйтесь…' : 'ВПЕРЕД!'}`).setVisible(true);
+    for (const v of this.tutorials) v.draw(this.t);
+    for (const v of this.tutorials) v.setVisible(this.phase === 'tutorial');
+    if (this.phase === 'count') {
+      const label = countdownLabel(this.t);
+      const into = (this.t - 1) % 45; // frames left in this number: pop in big, then settle
+      this.banner.setText(label).setVisible(true).setFontSize(150).setScale(1 + Math.max(0, into - 30) / 30);
+    } else if (this.phase === 'play' && this.goT > 0) {
+      this.banner.setText('ВПЕРЕД!').setVisible(true).setFontSize(84).setScale(1 + this.goT / GO_FRAMES * 0.3);
     } else this.banner.setVisible(false);
     this.touch.draw();
   }
@@ -261,16 +342,16 @@ export class ChoresScene extends Phaser.Scene {
   }
 
   private makeHud(): void {
-    this.hud = this.add.graphics().setDepth(20);
+    this.hud = this.add.graphics().setDepth(35);
     const t = (x: number, y: number, size: number, color: string) => this.add.text(x, y, '', {
       fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: 'bold',
-    }).setDepth(21);
-    const names = [getDef(this.cfg.c1).name, getDef(this.cfg.c2).name];
-    void names;
+    }).setDepth(36);
     this.hudTxt = {
-      n0: t(24, 14, 22, '#7ce35a'),
-      n1: t(1256, 14, 22, '#c7aeff').setOrigin(1, 0),
-      pill: t(640, 14, 19, '#141414').setOrigin(0.5, 0).setPadding(18, 6, 18, 6).setBackgroundColor('#ffe066'),
+      n0: t(24, 6, 22, '#7ce35a'),
+      n1: t(1256, 6, 22, '#c7aeff').setOrigin(1, 0),
+      pill: t(640, 4, 19, '#141414').setOrigin(0.5, 0).setPadding(18, 5, 18, 5).setBackgroundColor('#ffe066'),
+      r0: t(RAGE_W + 36, 52, 20, '#ff9a6a').setOrigin(0, 0.5).setStroke('#141414', 5),
+      r1: t(1280 - RAGE_W - 36, 52, 20, '#ff9a6a').setOrigin(1, 0.5).setStroke('#141414', 5),
       h0: t(30, 660, 20, '#141414').setOrigin(0, 0.5),
       h1: t(1250, 660, 20, '#141414').setOrigin(1, 0.5),
       rush: t(640, 660, 32, '#ffffff').setOrigin(0.5).setPadding(22, 8, 22, 8).setBackgroundColor('#ff4d6a')
@@ -278,15 +359,25 @@ export class ChoresScene extends Phaser.Scene {
     };
   }
 
-  /** Key hint for a player on this device, in the words of the design. */
-  private keyHint(i: number): string {
+  /** Key labels of player i on this device; 'CPU' for a CPU; null for the online opponent. */
+  private keySet(i: number): Record<KeySlot, string> | 'CPU' | null {
     const cpu = this.cfg.demo || (i === 1 && this.cfg.vsCpu);
-    if (this.cfg.online && i !== this.me) return '';
+    if (this.cfg.online && i !== this.me) return null;
     if (cpu) return 'CPU';
     // This device's first player (and the online player) uses J/K + A/D; local player 2 uses , . and arrows.
-    const first = this.cfg.online ? true : i === 0;
-    const k = first && this.cfg.touch ? { l: 'Л', h: 'С', a: '←', d: '→' }
+    return this.layout(this.cfg.online ? true : i === 0);
+  }
+
+  private layout(first: boolean): Record<KeySlot, string> {
+    return first && this.cfg.touch ? { l: 'Л', h: 'С', a: '←', d: '→' }
       : first ? { l: 'J', h: 'K', a: 'A', d: 'D' } : { l: ',', h: '.', a: '←', d: '→' };
+  }
+
+  /** Key hint for a player on this device, in the words of the design. */
+  private keyHint(i: number): string {
+    const k = this.keySet(i);
+    if (k === null) return '';
+    if (k === 'CPU') return 'CPU';
     switch (this.list[this.idx]) {
       case 'dishes': return `[${k.l}] [${k.h}] чергуй, щоб терти!`;
       case 'sweep': return `[${k.a}] [${k.d}] чергуй, щоб мести!`;
@@ -309,25 +400,46 @@ export class ChoresScene extends Phaser.Scene {
       if (this.cfg.online && i !== this.me) return this.peerDone ? 1000 : this.peerProg;
       return this.race.c[i].done ? 1000 : this.race.c[i].progress();
     });
-    // top bar
+    // top bar: names, the rage meters (they grow while you work), the shared progress bar
     g.fillStyle(0x2a1a4a, 1).fillRect(0, 0, 1280, 110);
+    const pill = this.phase === 'faceoff' ? 'Перед справами…'
+      : `Справа ${this.idx + 1} з ${CHORES_PER_MATCH} · ${CHORE_INFO[this.list[this.idx]].name}`;
+    T.pill.setText(pill);
+    this.drawRage(g, prog);
     const bx = 24;
     const bw = 1232;
-    g.fillStyle(0xffffff, 1).fillRoundedRect(bx, 56, bw, 38, 19);
-    g.fillStyle(cols[0], 1).fillRect(bx + 10, 56, ((bw / 2 - 10) * prog[0]) / 1000, 38);
-    const w1 = ((bw / 2 - 10) * prog[1]) / 1000;
-    g.fillStyle(cols[1], 1).fillRect(bx + bw - 10 - w1, 56, w1, 38);
-    g.lineStyle(5, 0x141414, 1).strokeRoundedRect(bx, 56, bw, 38, 19);
+    const by = 76;
+    const bh = 20;
+    g.fillStyle(0xffffff, 1).fillRoundedRect(bx, by, bw, bh, bh / 2);
+    g.fillStyle(cols[0], 1).fillRect(bx + 8, by, ((bw / 2 - 8) * prog[0]) / 1000, bh);
+    const w1 = ((bw / 2 - 8) * prog[1]) / 1000;
+    g.fillStyle(cols[1], 1).fillRect(bx + bw - 8 - w1, by, w1, bh);
+    g.lineStyle(4, 0x141414, 1).strokeRoundedRect(bx, by, bw, bh, bh / 2);
     const status = (i: number) => (prog[i] >= 1000 ? 'готово' : `${Math.round(prog[i] / 10)}%`);
     T.n0.setText(`${names[0]} · ${status(0)}`).setColor(`#${cols[0].toString(16).padStart(6, '0')}`);
     T.n1.setText(`${names[1]} · ${status(1)}`).setColor(`#${cols[1].toString(16).padStart(6, '0')}`);
+    if (this.phase === 'faceoff') {
+      // the face-off fills everything under the top bar
+      for (const o of [T.h0, T.h1, T.rush]) o.setVisible(false);
+      g.fillStyle(0x000000, 1).fillRect(0, 104, 1280, 6);
+      return;
+    }
     // gap between the panels, bottom bar
     g.fillStyle(0x000000, 1).fillRect(0, 104, 1280, 6).fillRect(PANEL_W, 110, 8, PANEL_H);
     g.fillStyle(0x2ec4b6, 1).fillRect(0, 600, 1280, 120);
     g.fillStyle(0x000000, 1).fillRect(0, 600, 1280, 6);
     T.h0.setText(this.keyHint(0));
     T.h1.setText(this.keyHint(1));
-    for (let i = 0; i < 2; i++) {
+    if (this.phase === 'tutorial') {
+      const ready = tutorialCanSkip(TUTORIAL_FRAMES, !!this.cfg.online) ? 'Готові? J / Enter / тап' : 'Читай правила…';
+      T.h0.setText(ready);
+      T.h1.setText(`Почнемо за ${Math.ceil((TUTORIAL_FRAMES - this.t) / 60)} с`);
+    } else if (this.phase === 'count') {
+      T.h0.setText('Приготуйся…');
+      T.h1.setText('');
+    }
+    const racing = this.phase === 'play' || this.phase === 'outro';
+    for (let i = 0; racing && i < 2; i++) {
       const waitingFor = prog[i] >= 1000 && prog[1 - i] < 1000;
       if (waitingFor) (i === 0 ? T.h0 : T.h1).setText(`${names[i]} уже чекає…`);
     }
@@ -337,6 +449,45 @@ export class ChoresScene extends Phaser.Scene {
       : (this.race.deadline < CHORE_LIMIT ? this.race.deadline - this.race.frame : -1);
     const show = this.phase === 'play' && left > 0;
     T.rush.setVisible(show).setText(`ПОСПІШАЙ! ${Math.ceil(left / 60)} с`);
+  }
+
+  /**
+   * Rage meters in the top bar, filling from the outer edge like in the fight. Solid = earned
+   * from finished chores, lighter = the current chore's share, growing with progress.
+   */
+  private drawRage(g: Phaser.GameObjects.Graphics, prog: number[]): void {
+    const T = this.hudTxt!;
+    // once a chore is over its time is in this.times and its rage is banked for real
+    const current = this.phase === 'play' && this.times.length === this.idx;
+    const live = liveRage(this.times, current ? [prog[0], prog[1]] : [0, 0]);
+    const y = 40;
+    const h = 24;
+    for (let i = 0; i < 2; i++) {
+      const total = live.banked[i] + live.pending[i];
+      this.shownRage[i] += (total - this.shownRage[i]) * 0.15;
+      if (Math.abs(total - this.shownRage[i]) < 1) this.shownRage[i] = total;
+      if (live.banked[i] > this.lastBanked[i]) this.rageFlash[i] = 30; // a chore's rage just got banked
+      this.lastBanked[i] = live.banked[i];
+      if (this.rageFlash[i] > 0) this.rageFlash[i] -= 1;
+      const x = i === 0 ? 24 : 1280 - 24 - RAGE_W;
+      const fill = (from: number, w: number, color: number, alpha = 1) => {
+        if (w <= 0) return;
+        const inner = RAGE_W - 6;
+        const ww = Math.min(w, inner - from);
+        if (ww > 0) g.fillStyle(color, alpha).fillRect(i === 0 ? x + 3 + from : x + 3 + inner - from - ww, y + 3, ww, h - 6);
+      };
+      g.fillStyle(0x3a1420, 1).fillRoundedRect(x, y, RAGE_W, h, h / 2);
+      const banked = Math.min(live.banked[i], this.shownRage[i]);
+      const bw = (RAGE_W * banked) / RAGE_MAX;
+      const pw = (RAGE_W * Math.max(0, this.shownRage[i] - banked)) / RAGE_MAX;
+      fill(0, bw, this.rageFlash[i] % 10 >= 5 ? 0xffe066 : 0xff4a2a);
+      const pulse = 0.65 + Math.sin(this.time.now / 120) * 0.2;
+      fill(bw, pw, 0xffa23a, pulse);
+      g.lineStyle(4, 0x141414, 1).strokeRoundedRect(x, y, RAGE_W, h, h / 2);
+      const bonus = Math.floor((RAGE_BONUS * Math.round(this.shownRage[i])) / RAGE_MAX);
+      (i === 0 ? T.r0 : T.r1).setText(bonus > 0 ? `ГНІВ +${bonus}%` : 'ГНІВ')
+        .setColor(this.rageFlash[i] > 0 ? '#ffe066' : '#ff9a6a').setAlpha(this.shownRage[i] > 0 ? 1 : 0.6);
+    }
   }
 
   private showSummary(): void {

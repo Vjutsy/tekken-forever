@@ -56,12 +56,37 @@ const waitFor = async (key: string, ms = 60000) => {
   throw new Error(`scene ${key} did not start`);
 };
 await waitFor('chores');
-await page.waitForTimeout(1200);
-await page.screenshot({ path: join(out, 'day-3-chore-intro.png') });
+const phase = () => page.evaluate(() => {
+  const s = window.__game?.scene.getScene('chores') as unknown as { phase?: string; t?: number } | undefined;
+  return `${s?.phase}:${s?.t}`;
+});
+const waitPhase = async (want: string, minT = 0, ms = 30000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const [p, t] = (await phase()).split(':');
+    if (p === want && Number(t) >= minT) return;
+    await page.waitForTimeout(50);
+  }
+  throw new Error(`phase ${want} did not come`);
+};
+// the quarrel before the chores, then each chore's tutorial and countdown
+await page.waitForTimeout(1100);
+await page.screenshot({ path: join(out, 'day-2a-faceoff.png') });
+await page.waitForTimeout(1500);
+await page.screenshot({ path: join(out, 'day-2b-faceoff.png') });
+await waitPhase('tutorial', 60);
+await page.screenshot({ path: join(out, 'day-3-chore-tutorial.png') });
+await waitPhase('count');
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(out, 'day-3b-countdown.png') });
 for (let k = 0; k < 3; k++) {
+  await waitPhase('play');
   await page.waitForTimeout(3000);
   await page.screenshot({ path: join(out, `day-4-chore-${k}.png`) });
-  await page.waitForTimeout(4000);
+  if (k < 2) {
+    await waitPhase('tutorial', 60, 60000);
+    await page.screenshot({ path: join(out, `day-4-tutorial-${k + 1}.png`) });
+  }
 }
 const t0 = Date.now();
 while (Date.now() - t0 < 60000) {

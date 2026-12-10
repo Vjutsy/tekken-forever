@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import type { MatchSim } from '../sim/match-sim.ts';
 import { S, type Fighter } from '../sim/fighter.ts';
 import {
-  INK, OUTLINE, Pen, add, angle, clampf, darken, dist, fromAngle, lerp, lerpf, lighten, mul, norm, scale, sub, v, type V,
+  INK, OUTLINE, Pen, add, angle, clampf, darken, dist, fromAngle, lerp, lerpf, lighten, mix, mul, norm, scale, sub, v, type V,
 } from './draw.ts';
 
 export const GROUND_Y = 640;
@@ -23,7 +23,7 @@ const PALETTES: Record<string, Palette> = {
   zix: { body: 0x9b6bff, dark: 0x5a3aae, accent: 0xffa23a, eye: 0x7ff9ff },
 };
 
-type Eyes = 'open' | 'squint' | 'x';
+type Eyes = 'open' | 'squint' | 'x' | 'angry';
 type Mouth = 'neutral' | 'yell' | 'ouch' | 'grin';
 
 interface Pose {
@@ -54,6 +54,10 @@ export class FighterView {
   private readonly pen: Pen;
   /** Draw somewhere else than the sim position (menu portraits): feet at (x, y), scaled. */
   at: { x: number; y: number; s: number; facing: number } | null = null;
+  /** 0..1, cutscenes only (the quarrel before the chores): frown, red face, shaking fists. */
+  anger = 0;
+  /** open-mouth shout while angry */
+  yell = false;
 
   constructor(scene: Phaser.Scene, private sim: MatchSim, private readonly idx: number) {
     this.shadow = scene.add.graphics();
@@ -92,6 +96,11 @@ export class FighterView {
   /** Switch to another sim (menu: a new fighter was picked). */
   setSim(sim: MatchSim): void {
     this.sim = sim;
+  }
+
+  destroy(): void {
+    this.g.destroy();
+    this.shadow.destroy();
   }
 
   setDepth(d: number): void {
@@ -177,7 +186,25 @@ export class FighterView {
         this.attackPose(me, p);
         break;
     }
+    if (this.anger > 0 && me.state === S.IDLE) this.angryPose(p, t);
     return p;
+  }
+
+  /** Glaring at the opponent: brows down, fists up and shaking, the whole body trembling. */
+  private angryPose(p: Pose, t: number): void {
+    const a = this.anger;
+    p.eyes = 'angry';
+    p.mouth = this.yell ? 'yell' : a > 0.5 ? 'grin' : 'neutral';
+    const shake = Math.sin(t * 1.9) * 7 * a;
+    p.hand_f = lerp(p.hand_f, v(52, -150 + shake), a);
+    p.hand_b = lerp(p.hand_b, v(30, -140 - shake), a);
+    p.lean = 6 * a + Math.sin(t * 2.3) * 2.5 * a;
+    p.squash = 1 - 0.06 * a + Math.sin(t * 0.9) * 0.03 * a;
+  }
+
+  /** Angry faces go red. */
+  private tint(c: number): number {
+    return this.anger > 0 ? mix(c, 0xff3a2a, 0.45 * this.anger) : c;
   }
 
   private attackPose(me: Fighter, p: Pose): void {
@@ -257,6 +284,15 @@ export class FighterView {
       pen.line(add(c, v(-r * 0.5, r * 0.5)), add(c, v(r * 0.5, -r * 0.5)), INK, 3);
       return;
     }
+    if (kind === 'angry') {
+      pen.oCircle(c, r, eyeCol, 3);
+      pen.circle(add(c, v(r * 0.38, r * 0.12)), r * 0.42, INK);
+      // a heavy brow that slopes down toward the opponent (characters face +x)
+      this.g.fillStyle(INK, 1).beginPath();
+      this.g.moveTo(c.x - r * 1.05, c.y - r * 1.05).lineTo(c.x + r * 1.05, c.y - r * 0.2)
+        .lineTo(c.x + r * 1.05, c.y - r * 1.2).lineTo(c.x - r * 1.05, c.y - r * 1.2).closePath().fillPath();
+      return;
+    }
     if (kind === 'squint') {
       pen.oCircle(c, r, lid ?? eyeCol, 3);
       pen.line(add(c, v(-r * 0.8, 0)), add(c, v(r * 0.8, 0)), INK, 4);
@@ -302,8 +338,8 @@ export class FighterView {
     const pen = this.pen;
     const t = this.sim.frame;
     const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
+    const body = this.tint(mul(pal.body, flash));
+    const dark = this.tint(mul(pal.dark, flash));
     const hipY = -40 * sq;
     // back limbs
     const fb = this.limb(v(-12, hipY), p.foot_b, 26, 24, 1, 16, dark);
@@ -351,8 +387,8 @@ export class FighterView {
     const pen = this.pen;
     const t = this.sim.frame;
     const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
+    const body = this.tint(mul(pal.body, flash));
+    const dark = this.tint(mul(pal.dark, flash));
     const accent = mul(pal.accent, flash);
     const hipY = -55 * sq;
     const fb = this.limb(v(-8, hipY), p.foot_b, 32, 30, 1, 9, dark);
