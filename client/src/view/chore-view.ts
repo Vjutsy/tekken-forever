@@ -16,8 +16,8 @@ const S = PANEL_W / VB.w;
 /** The tiled wall covers the whole panel (cropped at the sides). */
 const C = PANEL_H / VB.h;
 const BG_W = Math.round(VB.w * C);
-const FRAMES: Record<ChoreId, number> = { dishes: 4, sweep: 4, papers: 2, plants: 2 };
-const LAYERS: Record<ChoreId, string[]> = {
+export const CHORE_FRAMES: Record<ChoreId, number> = { dishes: 4, sweep: 4, papers: 2, plants: 2 };
+export const CHORE_LAYERS: Record<ChoreId, string[]> = {
   dishes: ['back', 'front'],
   sweep: [],
   papers: ['back', 'front'],
@@ -44,10 +44,10 @@ export function preloadChoreArt(scene: Phaser.Scene): void {
   const lw = PANEL_W;
   const lh = Math.round(VB.h * S);
   for (const f of ART_FIGHTERS) {
-    for (const id of Object.keys(FRAMES) as ChoreId[]) {
+    for (const id of Object.keys(CHORE_FRAMES) as ChoreId[]) {
       svg(`${id}-${f}-bg`, BG_W, PANEL_H);
-      for (const l of LAYERS[id]) svg(`${id}-${f}-${l}`, lw, lh);
-      for (let k = 1; k <= FRAMES[id]; k++) svg(`${id}-${f}-f${k}`, lw, lh);
+      for (const l of CHORE_LAYERS[id]) svg(`${id}-${f}-${l}`, lw, lh);
+      for (let k = 1; k <= CHORE_FRAMES[id]; k++) svg(`${id}-${f}-f${k}`, lw, lh);
     }
   }
   svg('plants-flower', Math.round(90 * S), Math.round(72 * S));
@@ -98,7 +98,7 @@ export class ChoreView {
     this.bg = scene.add.image(0, 0, key('bg')).setOrigin(0, 0)
       .setCrop((BG_W - PANEL_W) / 2, 0, PANEL_W, PANEL_H).setX(-(BG_W - PANEL_W) / 2);
     const layer = (k: string) => scene.add.image(0, layerY, k).setOrigin(0, 0);
-    this.back = LAYERS[id].includes('back') ? layer(key('back')) : null;
+    this.back = CHORE_LAYERS[id].includes('back') ? layer(key('back')) : null;
     if (id === 'plants') {
       // pot and flower from the design's effects layer, so the flower can grow per watering
       const pot = scene.add.image(this.ux(108), this.uy(-54), 'plants-pot').setOrigin(0, 0);
@@ -108,7 +108,7 @@ export class ChoreView {
       this.root.add(this.bg);
     }
     if (this.back) this.root.add(this.back);
-    for (let k = 1; k <= FRAMES[id]; k++) this.frames.push(layer(key(`f${k}`)).setVisible(k === 1));
+    for (let k = 1; k <= CHORE_FRAMES[id]; k++) this.frames.push(layer(key(`f${k}`)).setVisible(k === 1));
     this.root.add(this.frames);
     if (id === 'sweep') {
       this.pile = scene.add.image(this.ux(180), this.uy(0) + 4, 'sweep-pile').setOrigin(0.5, 0.9);
@@ -116,7 +116,7 @@ export class ChoreView {
     }
     this.fx = scene.add.graphics();
     this.root.add(this.fx);
-    this.front = LAYERS[id].includes('front') ? layer(key('front')) : null;
+    this.front = CHORE_LAYERS[id].includes('front') ? layer(key('front')) : null;
     if (this.front) this.root.add(this.front);
     this.ui = scene.add.graphics();
     const t = (size: number, color: string) => scene.add.text(0, 0, '', {

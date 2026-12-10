@@ -13,6 +13,7 @@ import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
 import type { InputSource } from '../input/input-source.ts';
 import { ChoreView, PANEL_H, PANEL_W, fighterColor, preloadChoreArt } from '../view/chore-view.ts';
+import { ChoreTutorial, type TutorialKeys } from '../view/chore-tutorial.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import { P_COLORS, P_CSS, fmtSeconds, type DayConfig } from './flow.ts';
@@ -22,7 +23,12 @@ import { sfx } from '../view/sfx.ts';
 
 const STEP_MS = 1000 / 60;
 const cssColor = (id: string) => `#${fighterColor(id).toString(16).padStart(6, '0')}`;
-const INTRO = 110;
+/** Tutorial card + countdown before each chore. Players can skip ahead by pressing any button. */
+const INTRO = 420;
+/** The last part of the intro: card hidden, 3-2-1 and "ВПЕРЕД!". */
+const GO = 150;
+/** Presses in the first frames don't count as "ready" (keys still held from the last chore). */
+const READY_AFTER = 24;
 const OUTRO = 120;
 
 type Phase = 'intro' | 'play' | 'outro' | 'summary';
@@ -40,6 +46,9 @@ export class ChoresScene extends Phaser.Scene {
   private bots: (ChoreBot | null)[] = [];
   private touch!: TouchControls;
   private banner!: Phaser.GameObjects.Text;
+  private tut!: ChoreTutorial;
+  private ready: [boolean, boolean] = [false, false];
+  private prevBits = [0, 0];
   private acc = 0;
   private summary: Phaser.GameObjects.GameObject[] = [];
   private result: ChoresResult | null = null;
@@ -95,6 +104,7 @@ export class ChoresScene extends Phaser.Scene {
     this.add.text(640, 14, '', { fontFamily: FONT, fontSize: '22px', color: '#d8c8ff' }).setOrigin(0.5, 0)
       .setName('header').setVisible(false);
     this.makeHud();
+    this.tut = new ChoreTutorial(this);
     const off = k.onPress((code) => {
       if (code === 'Escape') {
         if (cfg.online) net().close();
@@ -141,18 +151,39 @@ export class ChoresScene extends Phaser.Scene {
     this.phase = 'intro';
     this.t = INTRO;
     this.heard = [0, 1].map(() => ({ step: 0, mistakes: 0, done: false }));
+    this.ready = [!this.humanHere(0), !this.humanHere(1)];
+    this.prevBits = [0, 0];
+    const art = (f: string) => (f === 'zix' ? 'zix' : 'glorp');
+    const rows = [0, 1].map((i) => this.tutorialKeys(i)).filter((r): r is TutorialKeys => r !== null);
+    this.tut.show(id, art(fighters[this.humanHere(1) && !this.humanHere(0) ? 1 : 0]), rows, [names[0], names[1]],
+      [fighterColor(fighters[0]), fighterColor(fighters[1])]);
     this.hudTxt?.pill.setText(`Справа ${this.idx + 1} з ${CHORES_PER_MATCH} · ${CHORE_INFO[id].name}`);
   }
 
   private stepOnce(): void {
     switch (this.phase) {
-      case 'intro':
-        this.inputs.forEach((i) => i.read());
+      case 'intro': {
+        const age = INTRO - this.t;
+        const bits = this.inputs.map((i) => i.read());
+        for (let i = 0; i < 2; i++) {
+          // In single-device modes player 0's input source also reads player 2's keys.
+          const pressed = bits[i] & ~this.prevBits[i];
+          this.prevBits[i] = bits[i];
+          if (pressed && age >= READY_AFTER && this.humanHere(i) && !this.ready[i]) {
+            this.ready[i] = true;
+            sfx.click();
+          }
+        }
+        // online both sides keep the full intro, so the chores start together
+        const someone = this.humanHere(0) || this.humanHere(1);
+        if (!this.cfg.online && someone && this.ready[0] && this.ready[1] && this.t > GO) this.t = GO;
+        if (this.t <= GO && this.t > 30 && (this.t - 30) % 40 === 0) sfx.click();
         if (--this.t <= 0) {
           this.phase = 'play';
           sfx.bell();
         }
         break;
+      }
       case 'play': {
         if (this.cfg.online) {
           this.playOnline();
@@ -237,9 +268,16 @@ export class ChoresScene extends Phaser.Scene {
     this.drawHud();
     this.playSounds();
     const info = CHORE_INFO[this.list[this.idx]];
-    if (this.phase === 'intro') {
-      this.banner.setText(`${info.name}!\n${this.t > 40 ? 'Приготуйтесь…' : 'ВПЕРЕД!'}`).setVisible(true);
-    } else this.banner.setVisible(false);
+    if (this.phase === 'intro' && this.t > GO) {
+      this.tut.draw(INTRO - this.t, (this.t - GO) / (INTRO - GO), this.ready);
+      this.banner.setVisible(false);
+    } else {
+      this.tut.hide();
+      if (this.phase === 'intro') {
+        const n = Math.ceil((this.t - 30) / 40);
+        this.banner.setText(`${info.name}!\n${n > 0 ? `${n}…` : 'ВПЕРЕД!'}`).setVisible(true);
+      } else this.banner.setVisible(false);
+    }
     this.touch.draw();
   }
 
@@ -276,6 +314,27 @@ export class ChoresScene extends Phaser.Scene {
       rush: t(640, 660, 32, '#ffffff').setOrigin(0.5).setPadding(22, 8, 22, 8).setBackgroundColor('#ff4d6a')
         .setStroke('#141414', 6),
     };
+  }
+
+  /** Is player i a human playing on this device? */
+  private humanHere(i: number): boolean {
+    if (this.cfg.online) return i === this.me;
+    return !this.bots[i];
+  }
+
+  /** The keys the tutorial card shows for player i (null for CPUs and the online opponent). */
+  private tutorialKeys(i: number): TutorialKeys | null {
+    if (!this.humanHere(i)) return null;
+    const first = this.cfg.online ? true : i === 0;
+    const touch = first && !!this.cfg.touch;
+    const k = touch ? { l: 'Л', h: 'С', a: '←', d: '→' }
+      : first ? { l: 'J', h: 'K', a: 'A', d: 'D' } : { l: ',', h: '.', a: '←', d: '→' };
+    const label = touch ? 'Пальцем' : this.cfg.online || this.cfg.vsCpu ? 'Ти' : `Гравець ${i + 1}`;
+    switch (this.list[this.idx]) {
+      case 'dishes': return { label, a: k.l, b: k.h, touch };
+      case 'sweep': return { label, a: k.a, b: k.d, touch };
+      default: return { label, a: k.l, b: '', touch };
+    }
   }
 
   /** Key hint for a player on this device, in the words of the design. */

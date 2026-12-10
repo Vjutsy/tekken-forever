@@ -59,7 +59,7 @@ await waitFor('chores');
 await page.waitForTimeout(1200);
 await page.screenshot({ path: join(out, 'day-3-chore-intro.png') });
 for (let k = 0; k < 3; k++) {
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(k === 0 ? 5000 : 3000);
   await page.screenshot({ path: join(out, `day-4-chore-${k}.png`) });
   await page.waitForTimeout(4000);
 }
