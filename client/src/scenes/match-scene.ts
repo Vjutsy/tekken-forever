@@ -18,6 +18,7 @@ import { FONT } from '../view/theme.ts';
 import { sfx } from '../view/sfx.ts';
 import { MoveListPanel } from '../view/move-list.ts';
 import { Impact } from '../view/impact.ts';
+import { ControlsHint } from '../view/controls-hint.ts';
 
 export interface MatchConfig {
   c1: string;
@@ -66,6 +67,7 @@ export class MatchScene extends Phaser.Scene {
   private desyncs = 0;
   private syncedChecks = 0;
   private impact!: Impact;
+  private hint!: ControlsHint;
   private flash!: Phaser.GameObjects.Rectangle;
 
   constructor() {
@@ -98,6 +100,7 @@ export class MatchScene extends Phaser.Scene {
     this.touch = new TouchControls(this, touch);
     // Slow motion changes how fast frames tick on this device only, so it stays offline.
     this.impact = new Impact(!this.cfg.online);
+    this.hint = new ControlsHint(this, sim, demo ? null : touch ? 'touch' : vsCpu || this.cfg.online ? 'one' : 'two');
     this.flash = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0xffffff, 0).setOrigin(0, 0).setDepth(90);
 
     const k = keys();
@@ -271,6 +274,7 @@ export class MatchScene extends Phaser.Scene {
     this.fighters[1].setDepth(11);
     for (const f of this.fighters) f.update();
     this.hud.draw();
+    this.hint.draw();
     this.touch.draw();
     this.endPanel.setVisible(this.sim.phase === P.MATCH_END || this.peerGone);
     const s = this.session;

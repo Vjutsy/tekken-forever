@@ -5,7 +5,7 @@ import { Dishes, type Chore, Plants, Papers, Sweep } from '../sim/chores.ts';
 import { Rng } from '../sim/rng.ts';
 
 /** Frames between the CPU's chore actions per CPU level (bigger = slower). */
-export const CHORE_PACE = { 1: 16, 2: 12, 3: 9 } as const;
+export const CHORE_PACE = { 1: 22, 2: 16, 3: 11 } as const;
 
 export class ChoreBot {
   private wait = 0;

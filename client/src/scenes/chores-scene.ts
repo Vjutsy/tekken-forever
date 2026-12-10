@@ -8,6 +8,7 @@ import {
 } from '../sim/chores.ts';
 import { RAGE_BONUS, RAGE_MAX } from '../sim/match-sim.ts';
 import { CHORE_PACE, ChoreBot } from '../input/chore-bot.ts';
+import { introNext, introWaiting } from './intro-timing.ts';
 import { LocalInput } from '../input/local-input.ts';
 import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
@@ -39,6 +40,10 @@ export class ChoresScene extends Phaser.Scene {
   private idx = 0;
   private race!: ChoreRace;
   private phase: Phase = 'intro';
+  /** the intro card waits for a key press */
+  private waiting = false;
+  /** frames since the intro card appeared */
+  private age = 0;
   private t = 0;
   private times: [ChoreTime, ChoreTime][] = [];
   private views: ChoreView[] = [];
@@ -150,20 +155,22 @@ export class ChoresScene extends Phaser.Scene {
     this.views = [0, 1].map((i) => new ChoreView(this, i * (PANEL_W + 8), 110, id, fighters[i]));
     this.phase = 'intro';
     this.t = INTRO;
+    this.age = 0;
+    this.waiting = false;
     this.heard = [0, 1].map(() => ({ step: 0, mistakes: 0, done: false }));
     this.ready = [!this.humanHere(0), !this.humanHere(1)];
     this.prevBits = [0, 0];
     const art = (f: string) => (f === 'zix' ? 'zix' : 'glorp');
     const rows = [0, 1].map((i) => this.tutorialKeys(i)).filter((r): r is TutorialKeys => r !== null);
     this.tut.show(id, art(fighters[this.humanHere(1) && !this.humanHere(0) ? 1 : 0]), rows, [names[0], names[1]],
-      [fighterColor(fighters[0]), fighterColor(fighters[1])]);
+      [fighterColor(fighters[0]), fighterColor(fighters[1])], this.idx === 0);
     this.hudTxt?.pill.setText(`Справа ${this.idx + 1} з ${CHORES_PER_MATCH} · ${CHORE_INFO[id].name}`);
   }
 
   private stepOnce(): void {
     switch (this.phase) {
       case 'intro': {
-        const age = INTRO - this.t;
+        const age = this.age++;
         const bits = this.inputs.map((i) => i.read());
         for (let i = 0; i < 2; i++) {
           // In single-device modes player 0's input source also reads player 2's keys.
@@ -174,11 +181,12 @@ export class ChoresScene extends Phaser.Scene {
             sfx.click();
           }
         }
-        // online both sides keep the full intro, so the chores start together
-        const someone = this.humanHere(0) || this.humanHere(1);
-        if (!this.cfg.online && someone && this.ready[0] && this.ready[1] && this.t > GO) this.t = GO;
-        if (this.t <= GO && this.t > 30 && (this.t - 30) % 40 === 0) sfx.click();
-        if (--this.t <= 0) {
+        // Offline the card waits for the players; online both sides keep the full intro.
+        const st = { t: this.t, go: GO, ready: this.ready, human: this.humanHere(0) || this.humanHere(1), online: !!this.cfg.online };
+        this.waiting = introWaiting(st);
+        this.t = introNext(st);
+        if (this.t < GO && this.t > 30 && (this.t - 30) % 40 === 0) sfx.click();
+        if (this.t <= 0) {
           this.phase = 'play';
           sfx.bell();
         }
@@ -269,7 +277,7 @@ export class ChoresScene extends Phaser.Scene {
     this.playSounds();
     const info = CHORE_INFO[this.list[this.idx]];
     if (this.phase === 'intro' && this.t > GO) {
-      this.tut.draw(INTRO - this.t, (this.t - GO) / (INTRO - GO), this.ready);
+      this.tut.draw(this.age, (this.t - GO) / (INTRO - GO), this.ready, this.waiting);
       this.banner.setVisible(false);
     } else {
       this.tut.hide();
@@ -415,7 +423,7 @@ export class ChoresScene extends Phaser.Scene {
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.summary.push(o), o);
     const txt = (x: number, y: number, s: string, size = 24, color = '#ffffff', bold = false) =>
       add(this.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : '' }));
-    const fmt = (t: ChoreTime) => (t === null ? 'не встиг' : fmtSeconds(t));
+    const fmt = (t: ChoreTime) => (t === null ? `не встиг (+${CHORE_LIMIT / 60} с)` : fmtSeconds(t));
     const colX = [640, 900];
     txt(colX[0], 70, names[0], 28, cssColor(this.cfg.c1), true).setOrigin(0.5, 0);
     txt(colX[1], 70, names[1], 28, cssColor(this.cfg.c2), true).setOrigin(0.5, 0);

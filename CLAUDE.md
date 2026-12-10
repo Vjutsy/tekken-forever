@@ -61,6 +61,8 @@ Don't bring it back unless asked; it is in git history.)
 1. **Chores** (`sim/chores.ts`): 3 random of the owner's 4 (dishes, sweep, papers, plants), both players race on the same seed.
    Art: `src/assets/chores/*.svg` from the design canvas (layers bg, back, frame fN, front; viewBox
    -190 -240 420 260), stacked by `view/chore-view.ts`; the design thread can regenerate them.
+   Before each chore a tutorial card (`view/chore-tutorial.ts`); offline it waits until every human
+   presses a key (`scenes/intro-timing.ts`), online it has a fixed length. The first card explains the day.
    Once one finishes, the other has `RUSH_FRAMES` left. `input/chore-bot.ts` plays them (CPU, tests).
 2. **Rage**: faster per chore = more starting rage (`choresResult`). Rage only decays in the fight
    (`RAGE_DECAY`), full rage = +50% damage, given once at the match start.
@@ -95,6 +97,7 @@ Don't bring it back unless asked; it is in git history.)
 - CPU: `input/cpu-ai.ts`, levels 1..3 tuned in `LEVELS` (menu button, localStorage `tf-cpu-level`).
   `tests/cpu.test.ts` checks hard > medium > easy and that hard beats a button masher.
   Balance check: play many CPU matches headless (`node --experimental-transform-types`, see tests for a loop).
+- Round 1 of a match shows the controls at the bottom for 15 s (`view/controls-hint.ts`).
 - Game feel (shake, KO flash, offline KO slow motion) is view-only: `view/impact.ts`.
 - Keep the view replaceable: real skeletal art should only touch `src/view/`.
 - Numpad notation for directions in code and docs (6 = forward, 2 = down, 236 = quarter circle forward).
