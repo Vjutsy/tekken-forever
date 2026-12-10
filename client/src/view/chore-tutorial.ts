@@ -34,6 +34,9 @@ export class ChoreTutorial {
   private readonly word: Phaser.GameObjects.Text;
   private readonly how: Phaser.GameObjects.Text;
   private readonly foot: Phaser.GameObjects.Text;
+  private readonly day: Phaser.GameObjects.Text;
+  private names: [string, string] = ['', ''];
+  private showDay = false;
   private readonly labels: Phaser.GameObjects.Text[] = [];
   private readonly caps: Phaser.GameObjects.Text[] = [];
   private readonly chips: Phaser.GameObjects.Text[] = [];
@@ -51,6 +54,14 @@ export class ChoreTutorial {
     this.how = text(22, '#ffffff').setPosition(PX + 40, PY + 122).setWordWrapWidth(PW - 80);
     this.foot = text(16, '#cbbfe8').setPosition(PX + 40, PY + PH - 44).setFontStyle('normal')
       .setText('Натисни будь-яку кнопку, коли готовий');
+    // Before the first chore: what the whole day is about, for someone who has never played.
+    this.day = text(17, '#ffe066').setPosition(KX, DEMO.y + 168).setWordWrapWidth(PX + PW - 40 - KX)
+      .setLineSpacing(4)
+      .setText([
+        'Перед бійкою: 3 хатні справи навипередки.',
+        'Швидше впорався = більше гніву (до +50% урону в бою).',
+        'Хто перший зробить усі справи, той б\'є першим.',
+      ].join('\n'));
     for (let i = 0; i < 3; i++) this.labels.push(text(16, '#cbbfe8'));
     for (let i = 0; i < 6; i++) this.caps.push(text(26, '#141414').setOrigin(0.5).setDepth(42));
     for (let i = 0; i < 2; i++) {
@@ -60,8 +71,12 @@ export class ChoreTutorial {
   }
 
   /** Sets up the card for a chore. `rows` lists the players on this device (none for CPUs). */
-  show(id: ChoreId, fighter: string, rows: TutorialKeys[], names: [string, string], colors: [number, number]): void {
+  show(
+    id: ChoreId, fighter: string, rows: TutorialKeys[], names: [string, string], colors: [number, number], first = false,
+  ): void {
     this.id = id;
+    this.names = names;
+    this.showDay = first;
     this.rows = rows.slice(0, 3);
     for (const layer of this.demo) for (const im of layer) im.destroy();
     this.demo = [];
@@ -84,7 +99,7 @@ export class ChoreTutorial {
     this.how.setText(CHORE_INFO[id].how);
     this.rows.forEach((r, i) => this.labels[i].setText(r.label));
     for (let i = 0; i < 2; i++) {
-      this.chips[i].setText(`${names[i]} готовий ✓`).setData('col', colors[i]);
+      this.chips[i].setData('col', colors[i]).setData('ready', null);
     }
     this.setVisible(true);
   }
@@ -97,6 +112,7 @@ export class ChoreTutorial {
     this.g.setVisible(on);
     for (const o of [this.word, this.how, ...this.chips]) o.setVisible(on);
     this.foot.setVisible(on && this.rows.length > 0);
+    this.day.setVisible(on && this.showDay);
     this.labels.forEach((l, i) => l.setVisible(on && i < this.rows.length));
     this.caps.forEach((c) => c.setVisible(false));
     for (const layer of this.demo) for (const im of layer) im.setVisible(on);
@@ -104,7 +120,7 @@ export class ChoreTutorial {
   }
 
   /** `age` = frames since the card appeared, `left` = 0..1 of intro time left, `ready` per player. */
-  draw(age: number, left: number, ready: [boolean, boolean]): void {
+  draw(age: number, left: number, ready: [boolean, boolean], waiting = false): void {
     const g = this.g.clear();
     const id = this.id;
     const ph = (age % CYCLE[id]) / CYCLE[id];
@@ -117,9 +133,12 @@ export class ChoreTutorial {
     // timer ring
     const rx = PX + PW - 70;
     const ry = PY + 66;
-    g.fillStyle(0x2b1a4f, 1).fillCircle(rx, ry, 30).lineStyle(5, 0x000000, 1).strokeCircle(rx, ry, 30);
-    g.lineStyle(8, 0xffe066, 1).beginPath()
-      .arc(rx, ry, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, left), false).strokePath();
+    // (no ring while it waits for a key press: there is no time limit then)
+    if (!waiting) {
+      g.fillStyle(0x2b1a4f, 1).fillCircle(rx, ry, 30).lineStyle(5, 0x000000, 1).strokeCircle(rx, ry, 30);
+      g.lineStyle(8, 0xffe066, 1).beginPath()
+        .arc(rx, ry, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, left), false).strokePath();
+    }
     // demo box: wall, fighter frames cycling
     g.fillStyle(WALL[id], 1).fillRect(DEMO.x, DEMO.y, DEMO.w, DEMO.h);
     g.fillStyle(0x5a3aae, 1).fillRect(DEMO.x, DEMO.y + DEMO.h - 14, DEMO.w, 14);
@@ -166,10 +185,17 @@ export class ChoreTutorial {
       g.fillStyle(0x7ff9ff, 1).fillRect(ex + 50, ey + h * (1 - fill), 44, h * fill);
       g.lineStyle(4, 0x000000, 1).strokeRoundedRect(ex + 50, ey, 44, h, 10);
     }
+    // waiting for a key: the hint pulses so a first-time player sees what to do
+    this.foot.setText(waiting ? 'Натисни будь-яку кнопку, щоб почати!' : 'Натисни будь-яку кнопку, коли готовий')
+      .setColor(waiting ? '#ffe066' : '#cbbfe8').setFontSize(waiting ? 20 : 16)
+      .setAlpha(waiting ? 0.8 + 0.2 * Math.sin(age * 0.15) : 1);
     // ready chips
     let cx = PX + PW - 36;
     for (let i = 1; i >= 0; i--) {
       const c = this.chips[i];
+      if (c.getData('ready') !== ready[i]) {
+        c.setData('ready', ready[i]).setText(ready[i] ? `${this.names[i]} готовий ✓` : `${this.names[i]}: тисни кнопку`);
+      }
       const col = (c.getData('col') as number | undefined) ?? 0x7ce35a;
       c.setPosition(cx, PY + PH - 34)
         .setBackgroundColor(ready[i] ? `#${col.toString(16).padStart(6, '0')}` : '#2b1a4f')
