@@ -11,12 +11,27 @@ import type { MatchConfig } from './match-scene.ts';
 import { startDay, type DayConfig } from './flow.ts';
 import { MoveListPanel } from '../view/move-list.ts';
 import type { LobbyConfig } from './lobby-scene.ts';
+import { LEVEL_NAMES, type CpuLevel } from '../input/cpu-ai.ts';
+
+const LEVEL_KEY = 'tf-cpu-level';
+
+/** The CPU level the player picked last time (kept on this device). */
+function savedLevel(): CpuLevel {
+  try {
+    const v = Number(localStorage.getItem(LEVEL_KEY));
+    if (v === 1 || v === 2 || v === 3) return v;
+  } catch {
+    // storage blocked: use the default
+  }
+  return 2;
+}
 
 export class MenuScene extends Phaser.Scene {
   private picks = [0, 1];
   private touch = false;
   /** whole day (chores → fight) or straight to the fight */
   private day = true;
+  private cpuLevel: CpuLevel = savedLevel();
 
   constructor() {
     super('menu');
@@ -107,7 +122,18 @@ export class MenuScene extends Phaser.Scene {
 
     const moves = new MoveListPanel(this, () => moves.hide());
     const showMoves = () => (moves.visible ? moves.hide() : moves.show([ORDER[this.picks[0]], ORDER[this.picks[1]]]));
-    button(this, W / 2, 590, 300, 50, 'Прийоми і комбо (P)', showMoves, { size: 18, fill: 0x5cd6ff });
+    button(this, W / 2 - 118, 590, 228, 50, 'Прийоми і комбо (P)', showMoves, { size: 16, fill: 0x5cd6ff });
+    const lvlBtn = button(this, W / 2 + 118, 590, 228, 50, '', () => {
+      this.cpuLevel = ((this.cpuLevel % 3) + 1) as CpuLevel;
+      try {
+        localStorage.setItem(LEVEL_KEY, String(this.cpuLevel));
+      } catch {
+        // storage blocked: keep it for this session only
+      }
+      lvlLabel();
+    }, { size: 16, fill: 0xff9a6a });
+    const lvlLabel = () => lvlBtn.setLabel(`Комп'ютер: ${LEVEL_NAMES[this.cpuLevel]}`);
+    lvlLabel();
 
     this.add.text(W / 2, 672, [
       'Гравець 1: WASD, J — легкий, K — сильний  •  Гравець 2: стрілки, «,» — легкий, «.» — сильний',
@@ -164,11 +190,11 @@ export class MenuScene extends Phaser.Scene {
     const c1 = ORDER[this.picks[0]];
     const c2 = ORDER[this.picks[1]];
     if (this.day) {
-      const day: DayConfig = { c1, c2, vsCpu, touch: this.touch, seed: Date.now() & 0x7fffffff };
+      const day: DayConfig = { c1, c2, vsCpu, touch: this.touch, cpuLevel: this.cpuLevel, seed: Date.now() & 0x7fffffff };
       startDay(this, day);
       return;
     }
-    const cfg: MatchConfig = { c1, c2, vsCpu, touch: this.touch };
+    const cfg: MatchConfig = { c1, c2, vsCpu, touch: this.touch, cpuLevel: this.cpuLevel };
     this.scene.start('match', cfg);
   }
 }

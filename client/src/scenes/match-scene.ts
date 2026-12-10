@@ -1,7 +1,7 @@
 // Runs a local match: reads inputs, steps the sim at a fixed 60 Hz, feeds the views.
 import Phaser from 'phaser';
 import { MatchSim, P } from '../sim/match-sim.ts';
-import { CpuAI } from '../input/cpu-ai.ts';
+import { CpuAI, type CpuLevel } from '../input/cpu-ai.ts';
 import { LocalInput } from '../input/local-input.ts';
 import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
@@ -24,6 +24,8 @@ export interface MatchConfig {
   c2: string;
   vsCpu: boolean;
   touch: boolean;
+  /** CPU strength 1 (easy) .. 3 (hard) */
+  cpuLevel?: CpuLevel;
   /** CPU vs CPU demo (used by the screenshot tool) */
   demo?: boolean;
   /** starting rage of each player (from the chores), 0..RAGE_MAX */
@@ -102,7 +104,7 @@ export class MatchScene extends Phaser.Scene {
     const W0 = this.scale.width;
     const seed = demo ? 7 : (Date.now() & 0x7fffffff);
     const p1: InputSource = demo ? new CpuAI(sim, 0, seed + 1) : new LocalInput(0, k, vsCpu ? [0, 1, 2, 3] : [0], this.touch);
-    const p2: InputSource = vsCpu || demo ? new CpuAI(sim, 1, seed) : new LocalInput(1, k, [1]);
+    const p2: InputSource = vsCpu || demo ? new CpuAI(sim, 1, seed, this.cfg.cpuLevel ?? 2) : new LocalInput(1, k, [1]);
     this.inputs = [p1, p2];
 
     const online = this.cfg.online;
@@ -196,7 +198,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private rematch(): void {
-    const { c1, c2, vsCpu, touch, demo, day } = this.cfg;
+    const { c1, c2, vsCpu, touch, demo, day, cpuLevel } = this.cfg;
     const online = this.cfg.online;
     if (online) {
       // The host starts the next game for both.
@@ -207,7 +209,7 @@ export class MatchScene extends Phaser.Scene {
       return;
     }
     if (day) {
-      const next: DayConfig = { c1, c2, vsCpu, touch, demo, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
+      const next: DayConfig = { c1, c2, vsCpu, touch, demo, cpuLevel, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
       startDay(this, next);
       return;
     }

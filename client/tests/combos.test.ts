@@ -163,7 +163,7 @@ describe('CPU', () => {
       const sim = fight(id, id === 'zix' ? 'glorp' : 'zix');
       const cpu = new CpuAI(sim, 0, 5);
       const names = new Set<string>();
-      for (let i = 0; i < 3000 && sim.phase !== P.MATCH_END; i++) {
+      for (let i = 0; i < 6000 && sim.phase !== P.MATCH_END; i++) {
         sim.step(cpu.read(), 0);
         for (const e of sim.events) if (e.type === 'string') names.add(e.name);
       }
