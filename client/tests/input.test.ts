@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOWN, L, LEFT, RIGHT, UP, fromNumpad, toNumpad } from '../src/sim/input-bits.ts';
+import { DOWN, H, L, LEFT, RIGHT, UP, fromNumpad, toNumpad } from '../src/sim/input-bits.ts';
 import { DP, QCF, matches } from '../src/sim/motion.ts';
 
 describe('input bits', () => {
@@ -66,5 +66,28 @@ describe('device input', () => {
     expect(readPad(pad([], [0.9, 0.9]))).toBe(RIGHT | DOWN);
     expect(readPad(pad([14]))).toBe(LEFT);
     expect(readPad(null)).toBe(0);
+  });
+});
+
+describe('touch tap latch', () => {
+  it('keeps a tap that is shorter than a frame for one read', async () => {
+    const { TapLatch } = await import('../src/input/tap-latch.ts');
+    const t = new TapLatch();
+    t.set(L);
+    t.set(0); // finger lifted before the frame read the input
+    expect(t.read()).toBe(L);
+    expect(t.read()).toBe(0);
+  });
+
+  it('reports held buttons every frame and new taps on top', async () => {
+    const { TapLatch } = await import('../src/input/tap-latch.ts');
+    const t = new TapLatch();
+    t.set(L);
+    expect(t.read()).toBe(L);
+    expect(t.read()).toBe(L);
+    t.set(L | H);
+    t.set(L);
+    expect(t.read()).toBe(L | H);
+    expect(t.read()).toBe(L);
   });
 });

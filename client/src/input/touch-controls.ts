@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { H, L } from '../sim/input-bits.ts';
 import { stickBits } from './stick.ts';
 import { FONT } from '../view/theme.ts';
+import { TapLatch } from './tap-latch.ts';
 
 const STICK_R = 90;
 const BTN_R = 62;
@@ -17,7 +18,9 @@ interface Btn {
 }
 
 export class TouchControls {
+  /** what is down right now (for drawing) */
   bits = 0;
+  private readonly latch = new TapLatch();
   private stickId = -1;
   private center = { x: 0, y: 0 };
   private knob = { x: 0, y: 0 };
@@ -75,6 +78,12 @@ export class TouchControls {
     if (this.stickId !== -1) bits |= stickBits(this.knob.x - this.center.x, this.knob.y - this.center.y);
     for (const bit of this.buttonFingers.values()) bits |= bit;
     this.bits = bits;
+    this.latch.set(bits);
+  }
+
+  /** Input for one frame; a tap shorter than a frame still shows up once. */
+  read(): number {
+    return this.latch.read();
   }
 
   draw(): void {

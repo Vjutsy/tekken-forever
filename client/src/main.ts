@@ -45,6 +45,19 @@ if (params.has('demo') && params.has('day')) {
   });
 }
 
+// Phones: the first touch goes fullscreen and keeps the screen in landscape, so the
+// browser bars don't eat the game (works on Android; iPhone Safari ignores it).
+if (matchMedia('(pointer: coarse)').matches && !params.has('demo')) {
+  const goFull = () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {});
+  };
+  addEventListener('touchend', goFull, { passive: true });
+}
+
 declare global {
   interface Window {
     __game?: Phaser.Game;

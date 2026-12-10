@@ -54,7 +54,7 @@ export class LocalInput implements InputSource {
     private readonly keys: KeyState,
     /** which gamepad slots this player reads; vs CPU player 1 takes any pad */
     private readonly pads: number[],
-    private readonly touch: { bits: number } | null = null,
+    private readonly touch: { read(): number } | null = null,
   ) {}
 
   read(): number {
@@ -68,7 +68,7 @@ export class LocalInput implements InputSource {
     if (this.keys.any(k.h)) bits |= H;
     const all = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     for (const i of this.pads) bits |= readPad(all[i]);
-    if (this.touch) bits |= this.touch.bits;
+    if (this.touch) bits |= this.touch.read();
     return cleanSocd(bits);
   }
 }
