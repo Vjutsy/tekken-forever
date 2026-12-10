@@ -7,7 +7,7 @@ import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
 import type { InputSource } from '../input/input-source.ts';
 import { FighterView } from '../view/fighter-view.ts';
-import { StageView } from '../view/stage-view.ts';
+import { StageView, preloadArenaArt } from '../view/stage-view.ts';
 import { Hud } from '../view/hud.ts';
 import { button } from './button.ts';
 import { nextSeed, startDay, startOnline, type DayConfig, type Online } from './flow.ts';
@@ -78,6 +78,10 @@ export class MatchScene extends Phaser.Scene {
     this.sums = [new Map(), new Map()];
     this.desyncs = 0;
     this.syncedChecks = 0;
+  }
+
+  preload(): void {
+    preloadArenaArt(this);
   }
 
   create(): void {
