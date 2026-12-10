@@ -578,6 +578,25 @@ export class MatchSim {
     return this.worldBox(me, [-hw, 0, hw, div(this.boxHeight(me), U)]);
   }
 
+  /**
+   * The attacking limb is hittable too, from the first active frame to the end of recovery,
+   * so a long poke that misses can be punished by hitting the arm or leg (not only the body).
+   */
+  limbBox(me: Fighter): Rect | null {
+    if (me.state !== S.ATTACK) return null;
+    const m = me.move();
+    if (!m || !m.box || m.teleport) return null;
+    if (me.sf < m.startup || me.sf >= m.startup + m.active + m.recovery) return null;
+    return this.worldBox(me, m.box);
+  }
+
+  /** True if a rect touches the fighter's body or attacking limb. */
+  touches(r: Rect, d: Fighter): boolean {
+    if (overlaps(r, this.hurtbox(d))) return true;
+    const limb = this.limbBox(d);
+    return limb !== null && overlaps(r, limb);
+  }
+
   /** Active hitbox of the current move, or null if none. */
   hitbox(me: Fighter): Rect | null {
     if (me.state !== S.ATTACK || me.move_hit) return null;
@@ -627,7 +646,7 @@ export class MatchSim {
       const hb = this.hitbox(a);
       if (!hb) continue;
       if (this.isInvulnerable(d, !!a.move()?.launch)) continue;
-      if (overlaps(hb, this.hurtbox(d))) landed.push(i);
+      if (this.touches(hb, d)) landed.push(i);
     }
     // Resolve after checking both so trades are fair (same frame = both hit).
     for (const i of landed) {
@@ -760,7 +779,7 @@ export class MatchSim {
     const rest: Projectile[] = [];
     for (const p of this.projectiles) {
       const d = this.f[1 - p.o];
-      if (!this.isInvulnerable(d) && overlaps(this.projBox(p), this.hurtbox(d))) {
+      if (!this.isInvulnerable(d) && this.touches(this.projBox(p), d)) {
         const spec = this.f[p.o].def.moves[p.move].proj!;
         this.applyHit(p.o, spec, p.vx > 0 ? 1 : -1, false);
       } else {

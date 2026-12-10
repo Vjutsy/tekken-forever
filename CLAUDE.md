@@ -48,7 +48,9 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
    `commands` (6L/4L starters), `follow` on a move (button + direction → next move, on contact,
    checked before `chain`), `combos` (named strings: move list, CPU, announcer `string` event).
    `tests/combos.test.ts` checks every string is reachable and lands in full.
-7. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
+7. Hurtboxes: the body (`hurtbox`) plus, from the first active frame to the end of recovery, the
+   attacking limb (`limbBox` = the move's box), so whiffed pokes can be hit. Hits test `touches()`.
+8. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
    server can import it directly later (e.g. to validate matches).
 
 ## The day (game loop before the fight)
@@ -90,6 +92,10 @@ Don't bring it back unless asked; it is in git history.)
 ## Conventions
 
 - Small PRs, each with tests for new sim behavior. Run `npm test` and `npm run typecheck` before pushing.
+- CPU: `input/cpu-ai.ts`, levels 1..3 tuned in `LEVELS` (menu button, localStorage `tf-cpu-level`).
+  `tests/cpu.test.ts` checks hard > medium > easy and that hard beats a button masher.
+  Balance check: play many CPU matches headless (`node --experimental-transform-types`, see tests for a loop).
+- Game feel (shake, KO flash, offline KO slow motion) is view-only: `view/impact.ts`.
 - Keep the view replaceable: real skeletal art should only touch `src/view/`.
 - Numpad notation for directions in code and docs (6 = forward, 2 = down, 236 = quarter circle forward).
 - Keys are read by `KeyboardEvent.code` (physical keys), so a Ukrainian layout still works.

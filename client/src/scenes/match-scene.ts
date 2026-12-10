@@ -1,7 +1,7 @@
 // Runs a local match: reads inputs, steps the sim at a fixed 60 Hz, feeds the views.
 import Phaser from 'phaser';
 import { MatchSim, P } from '../sim/match-sim.ts';
-import { CpuAI } from '../input/cpu-ai.ts';
+import { CpuAI, type CpuLevel } from '../input/cpu-ai.ts';
 import { LocalInput } from '../input/local-input.ts';
 import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
@@ -17,12 +17,15 @@ import { hashState, type SimState } from '../sim/match-sim.ts';
 import { FONT } from '../view/theme.ts';
 import { sfx } from '../view/sfx.ts';
 import { MoveListPanel } from '../view/move-list.ts';
+import { Impact } from '../view/impact.ts';
 
 export interface MatchConfig {
   c1: string;
   c2: string;
   vsCpu: boolean;
   touch: boolean;
+  /** CPU strength 1 (easy) .. 3 (hard) */
+  cpuLevel?: CpuLevel;
   /** CPU vs CPU demo (used by the screenshot tool) */
   demo?: boolean;
   /** starting rage of each player (from the chores), 0..RAGE_MAX */
@@ -62,6 +65,8 @@ export class MatchScene extends Phaser.Scene {
   private sums = [new Map<number, number>(), new Map<number, number>()];
   private desyncs = 0;
   private syncedChecks = 0;
+  private impact!: Impact;
+  private flash!: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('match');
@@ -91,12 +96,15 @@ export class MatchScene extends Phaser.Scene {
     this.fighters = [new FighterView(this, sim, 0), new FighterView(this, sim, 1)];
     this.hud = new Hud(this, sim);
     this.touch = new TouchControls(this, touch);
+    // Slow motion changes how fast frames tick on this device only, so it stays offline.
+    this.impact = new Impact(!this.cfg.online);
+    this.flash = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0xffffff, 0).setOrigin(0, 0).setDepth(90);
 
     const k = keys();
     const W0 = this.scale.width;
     const seed = demo ? 7 : (Date.now() & 0x7fffffff);
     const p1: InputSource = demo ? new CpuAI(sim, 0, seed + 1) : new LocalInput(0, k, vsCpu ? [0, 1, 2, 3] : [0], this.touch);
-    const p2: InputSource = vsCpu || demo ? new CpuAI(sim, 1, seed) : new LocalInput(1, k, [1]);
+    const p2: InputSource = vsCpu || demo ? new CpuAI(sim, 1, seed, this.cfg.cpuLevel ?? 2) : new LocalInput(1, k, [1]);
     this.inputs = [p1, p2];
 
     const online = this.cfg.online;
@@ -164,6 +172,13 @@ export class MatchScene extends Phaser.Scene {
       }
     });
     this.events.once('shutdown', off);
+
+    // The screen shake scrolls the camera: the HUD, buttons and the sky stay put.
+    this.cameras.main.setBackgroundColor(0x5a3aae);
+    for (const o of this.children.list) {
+      const d = (o as unknown as { depth: number }).depth;
+      if (d >= 90 || d <= -10) (o as unknown as Phaser.GameObjects.Components.ScrollFactor).setScrollFactor?.(0);
+    }
   }
 
   /** The move list; it pauses a local match (an online one keeps running). */
@@ -183,7 +198,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private rematch(): void {
-    const { c1, c2, vsCpu, touch, demo, day } = this.cfg;
+    const { c1, c2, vsCpu, touch, demo, day, cpuLevel } = this.cfg;
     const online = this.cfg.online;
     if (online) {
       // The host starts the next game for both.
@@ -194,7 +209,7 @@ export class MatchScene extends Phaser.Scene {
       return;
     }
     if (day) {
-      const next: DayConfig = { c1, c2, vsCpu, touch, demo, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
+      const next: DayConfig = { c1, c2, vsCpu, touch, demo, cpuLevel, seed: ((this.cfg.seed ?? 1) * 1103515245 + 12345) & 0x7fffffff };
       startDay(this, next);
       return;
     }
@@ -230,20 +245,25 @@ export class MatchScene extends Phaser.Scene {
       sfx.event(e);
       this.hud.addEvent(e);
       this.stage.addEvent(e);
+      this.impact.addEvent(e);
     }
     this.stage.tick();
     this.hud.tick();
+    this.impact.tick();
   }
 
   override update(_time: number, delta: number): void {
     if (!this.paused) {
       // Fixed 60 Hz steps, independent of the display refresh rate.
       this.acc += Math.min(delta, 250);
-      while (this.acc >= STEP_MS) {
-        this.acc -= STEP_MS;
+      while (this.acc >= this.impact.stepMs(STEP_MS)) {
+        this.acc -= this.impact.stepMs(STEP_MS);
         this.stepOnce();
       }
     }
+    const shake = this.paused ? { x: 0, y: 0 } : this.impact.offset(this.time.now / 16);
+    this.cameras.main.setScroll(shake.x, shake.y);
+    this.flash.setAlpha(this.impact.flash * 0.7);
     this.stage.draw();
     // The attacker is drawn on top.
     const [a, b] = this.sim.f;

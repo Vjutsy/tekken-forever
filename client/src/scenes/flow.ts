@@ -1,9 +1,13 @@
 // What carries from the menu through the day: chores → fight.
+import type { CpuLevel } from '../input/cpu-ai.ts';
+
 export interface DayConfig {
   c1: string;
   c2: string;
   vsCpu: boolean;
   touch: boolean;
+  /** CPU strength 1 (easy) .. 3 (hard) */
+  cpuLevel?: CpuLevel;
   /** seeds the chores draw and the CPU */
   seed: number;
   /** CPU plays both sides (screenshots) */

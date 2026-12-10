@@ -109,6 +109,8 @@ export class StageView {
     if (this.showBoxes) {
       for (const me of sim.f) {
         this.box(sim.hurtbox(me), 0x3399ff, 0.35);
+        const limb = sim.limbBox(me);
+        if (limb) this.box(limb, 0x33ccff, 0.2);
         const hb = sim.hitbox(me);
         if (hb) this.box(hb, 0xff3333, 0.5);
       }
