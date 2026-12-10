@@ -16,6 +16,7 @@ import { net } from '../net/net-client.ts';
 import { hashState, type SimState } from '../sim/match-sim.ts';
 import { FONT } from '../view/theme.ts';
 import { sfx } from '../view/sfx.ts';
+import { MoveListPanel } from '../view/move-list.ts';
 
 export interface MatchConfig {
   c1: string;
@@ -52,6 +53,7 @@ export class MatchScene extends Phaser.Scene {
   private endPanel!: Phaser.GameObjects.Container;
   private acc = 0;
   private paused = false;
+  private moves!: MoveListPanel;
   private session: RollbackSession<SimState> | null = null;
   private tick = 0;
   private netMsg!: Phaser.GameObjects.Text;
@@ -131,7 +133,10 @@ export class MatchScene extends Phaser.Scene {
     }
 
     const W = this.scale.width;
-    button(this, W / 2, 150, 104, 40, 'Меню', () => this.toMenu(), { size: 18 }).container.setDepth(150);
+    button(this, W / 2 - 60, 150, 104, 40, 'Меню', () => this.toMenu(), { size: 18 }).container.setDepth(150);
+    this.moves = new MoveListPanel(this, () => this.toggleMoves());
+    button(this, W / 2 + 60, 150, 104, 40, 'Прийоми', () => this.toggleMoves(), { size: 17, fill: 0x5cd6ff })
+      .container.setDepth(150);
     this.endPanel = this.add.container(0, 0, [
       button(this, W / 2 - 150, 500, 260, 76, this.cfg.day ? 'Новий день (J / Enter)' : 'Реванш (J / Enter)', () => this.rematch(), { fill: 0xffe066 }).container,
       button(this, W / 2 + 150, 500, 260, 76, 'Меню (Esc)', () => this.toMenu()).container,
@@ -140,7 +145,11 @@ export class MatchScene extends Phaser.Scene {
     const off = k.onPress((code) => {
       switch (code) {
         case 'Escape':
-          this.toMenu();
+          if (this.moves.visible) this.toggleMoves();
+          else this.toMenu();
+          break;
+        case 'KeyP':
+          this.toggleMoves();
           break;
         case 'F1':
           this.stage.showBoxes = !this.stage.showBoxes;
@@ -155,6 +164,17 @@ export class MatchScene extends Phaser.Scene {
       }
     });
     this.events.once('shutdown', off);
+  }
+
+  /** The move list; it pauses a local match (an online one keeps running). */
+  private toggleMoves(): void {
+    if (this.moves.visible) {
+      this.moves.hide();
+      if (!this.cfg.online) this.paused = false;
+    } else {
+      this.moves.show([this.cfg.c1, this.cfg.c2]);
+      if (!this.cfg.online) this.paused = true;
+    }
   }
 
   private toMenu(): void {

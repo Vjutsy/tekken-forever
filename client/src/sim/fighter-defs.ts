@@ -30,12 +30,38 @@ export interface ProjectileSpec extends HitProps {
   life: number;
 }
 
+/** Direction a command or a string step asks for ('fwd' = 6, 'back' = 4, 'down' = 1/2/3). No dir = any. */
+export type CmdDir = 'fwd' | 'back' | 'down';
+
+/** A follow-up of a combo string: press `btn` (holding `dir`) after this move touched the opponent. */
+export interface Follow {
+  btn: number;
+  dir?: CmdDir;
+  to: string;
+}
+
+/** A command normal started from the ground: hold `dir` and press `btn`. */
+export interface Command {
+  dir: 'fwd' | 'back';
+  btn: number;
+  move: string;
+}
+
+/** A named dial-in combo string (shown in the move list, announced when it lands in full). */
+export interface ComboString {
+  name: string;
+  /** move ids in order; the first is a normal or a command, each next one a `follow` of the previous */
+  moves: readonly string[];
+}
+
 export interface MoveDef extends HitProps {
   startup: number;
   active: number;
   recovery: number;
   /** empty = no melee hitbox (projectile moves) */
   box: Box | null;
+  /** combo-string follow-ups, checked before `chain` */
+  follow?: readonly Follow[];
   /** normals this move can be cancelled into on contact */
   chain?: readonly string[];
   /** can be cancelled into a special on contact */
@@ -45,6 +71,8 @@ export interface MoveDef extends HitProps {
   /** [vx, vy] attacker jumps at the first active frame (uppercuts) */
   rise?: readonly [number, number];
   teleport?: { at: number; side: 'front' | 'behind' };
+  /** sim units per frame the attacker slides forward during startup and active frames (rams) */
+  dash?: number;
   proj?: ProjectileSpec;
   /** visual only */
   limb: 'arm' | 'leg' | 'body';
@@ -68,6 +96,10 @@ export interface FighterDef {
   gravity: number;
   /** checked in this order */
   specials: readonly string[];
+  /** command normals (6L, 4L ...) */
+  commands: readonly Command[];
+  /** dial-in combo strings, for the move list, the CPU and the announcer */
+  combos: readonly ComboString[];
   moves: Readonly<Record<string, MoveDef>>;
 }
 
@@ -84,11 +116,45 @@ export const GLORP: FighterDef = {
   jump_vy: 1750,
   jump_vx: 380,
   gravity: 90,
-  specials: ['bounce_h', 'bounce_l', 'stretch_h', 'stretch_l'],
+  specials: ['bounce_h', 'bounce_l', 'stretch_h', 'stretch_l', 'belly_h', 'belly_l'],
+  commands: [
+    { dir: 'fwd', btn: L, move: 'whip1' },
+    { dir: 'back', btn: L, move: 'hammer1' },
+  ],
+  combos: [
+    { name: 'Шльоп-шльоп-бум', moves: ['5L', 'slap2', 'bump'] },
+    { name: 'Гумовий батіг', moves: ['whip1', 'whip2', 'whip3'] },
+    { name: 'Желе-молот', moves: ['hammer1', 'hammer2'] },
+  ],
   moves: {
     '5L': { startup: 4, active: 3, recovery: 7, box: [20, 110, 100, 140],
       dmg: 30, hitstun: 13, blockstun: 9, push: 700, guard: 'mid',
-      chain: ['5L', '2L', '5H'], cancel: true, limb: 'arm' },
+      follow: [{ btn: L, to: 'slap2' }],
+      chain: ['2L', '5H'], cancel: true, limb: 'arm' },
+    // String «Шльоп-шльоп-бум»: L, L, H — two jelly slaps and a belly bump.
+    slap2: { startup: 5, active: 3, recovery: 10, box: [20, 105, 105, 140],
+      dmg: 35, hitstun: 15, blockstun: 10, push: 650, guard: 'mid',
+      follow: [{ btn: H, to: 'bump' }], cancel: true, limb: 'arm' },
+    bump: { startup: 9, active: 4, recovery: 22, box: [10, 40, 125, 120],
+      dmg: 85, hitstun: 20, blockstun: 14, push: 1200, guard: 'mid',
+      knockdown: true, limb: 'body' },
+    // String «Гумовий батіг»: →L, L, ↓H — long rubber lash, backhand, low sweep.
+    whip1: { startup: 9, active: 3, recovery: 14, box: [40, 105, 200, 130],
+      dmg: 40, hitstun: 17, blockstun: 11, push: 700, guard: 'mid',
+      follow: [{ btn: L, to: 'whip2' }], limb: 'arm' },
+    whip2: { startup: 6, active: 3, recovery: 12, box: [30, 100, 190, 130],
+      dmg: 35, hitstun: 16, blockstun: 10, push: 600, guard: 'mid',
+      follow: [{ btn: H, dir: 'down', to: 'whip3' }], cancel: true, limb: 'arm' },
+    whip3: { startup: 9, active: 4, recovery: 22, box: [20, 0, 190, 35],
+      dmg: 60, hitstun: 20, blockstun: 12, push: 900, guard: 'low',
+      knockdown: true, limb: 'arm' },
+    // String «Желе-молот»: ←L, H — overhead fist (block standing!), then a floor slam that bounces them up.
+    hammer1: { startup: 16, active: 4, recovery: 14, box: [20, 60, 135, 200],
+      dmg: 55, hitstun: 19, blockstun: 12, push: 600, guard: 'high',
+      follow: [{ btn: H, to: 'hammer2' }], cancel: true, limb: 'arm' },
+    hammer2: { startup: 10, active: 4, recovery: 24, box: [20, 0, 150, 90],
+      dmg: 70, hitstun: 20, blockstun: 14, push: 700, guard: 'mid',
+      launch: [150, 1500], limb: 'arm' },
     '5H': { startup: 8, active: 4, recovery: 16, box: [25, 100, 160, 135],
       dmg: 80, hitstun: 18, blockstun: 14, push: 1000, guard: 'mid',
       chain: [], cancel: true, limb: 'arm' },
@@ -120,6 +186,14 @@ export const GLORP: FighterDef = {
       dmg: 125, hitstun: 20, blockstun: 16, push: 600, guard: 'mid',
       invuln: [0, 9], rise: [300, 2200], launch: [300, 1900],
       special: true, limb: 'arm' },
+    belly_l: { motion: 'qcb', btn: L, name: 'Пузо-таран',
+      startup: 10, active: 14, recovery: 18, box: [0, 40, 90, 150], dash: 900,
+      dmg: 80, hitstun: 20, blockstun: 14, push: 1200, guard: 'mid',
+      knockdown: true, special: true, limb: 'body' },
+    belly_h: { motion: 'qcb', btn: H, name: 'Пузо-таран (сильний)',
+      startup: 12, active: 16, recovery: 24, box: [0, 40, 95, 150], dash: 1300,
+      dmg: 100, hitstun: 20, blockstun: 16, push: 1400, guard: 'mid',
+      knockdown: true, special: true, limb: 'body' },
   },
 };
 
@@ -136,11 +210,46 @@ export const ZIX: FighterDef = {
   jump_vy: 1850,
   jump_vx: 430,
   gravity: 92,
-  specials: ['blink_h', 'blink_l', 'bubble_h', 'bubble_l'],
+  specials: ['beam_h', 'beam_l', 'blink_h', 'blink_l', 'bubble_h', 'bubble_l'],
+  commands: [
+    { dir: 'fwd', btn: L, move: 'bonk' },
+    { dir: 'back', btn: L, move: 'feint' },
+  ],
+  combos: [
+    { name: 'Тричі блимнув', moves: ['5L', 'zap2', 'zap3'] },
+    { name: 'Акваріумний удар', moves: ['bonk', 'tentacle', 'splash'] },
+    { name: 'Обхідний блінк', moves: ['feint', 'blinkstr'] },
+  ],
   moves: {
     '5L': { startup: 3, active: 2, recovery: 7, box: [15, 100, 85, 125],
       dmg: 25, hitstun: 12, blockstun: 8, push: 650, guard: 'mid',
-      chain: ['5L', '2L', '5H'], cancel: true, limb: 'arm' },
+      follow: [{ btn: L, to: 'zap2' }],
+      chain: ['2L', '5H'], cancel: true, limb: 'arm' },
+    // String «Тричі блимнув»: L, L, L — three quick zaps, the last one shoves them away.
+    zap2: { startup: 3, active: 2, recovery: 8, box: [15, 105, 95, 130],
+      dmg: 22, hitstun: 13, blockstun: 8, push: 600, guard: 'mid',
+      follow: [{ btn: L, to: 'zap3' }], cancel: true, limb: 'arm' },
+    zap3: { startup: 5, active: 3, recovery: 16, box: [15, 95, 120, 135],
+      dmg: 45, hitstun: 18, blockstun: 12, push: 1300, guard: 'mid',
+      knockdown: true, limb: 'arm' },
+    // String «Акваріумний удар»: →L, ↓L, H — helmet bonk, low tentacle slap, water splash launcher.
+    bonk: { startup: 8, active: 3, recovery: 14, box: [10, 120, 80, 175],
+      dmg: 40, hitstun: 16, blockstun: 10, push: 600, guard: 'mid',
+      follow: [{ btn: L, dir: 'down', to: 'tentacle' }], limb: 'body' },
+    tentacle: { startup: 5, active: 3, recovery: 10, box: [15, 0, 120, 25],
+      dmg: 30, hitstun: 16, blockstun: 9, push: 500, guard: 'low',
+      follow: [{ btn: H, to: 'splash' }], cancel: true, limb: 'leg' },
+    splash: { startup: 9, active: 4, recovery: 20, box: [10, 40, 120, 160],
+      dmg: 60, hitstun: 20, blockstun: 13, push: 800, guard: 'mid',
+      launch: [250, 1600], limb: 'arm' },
+    // String «Обхідний блінк»: ←L, H — a nervous poke, then blink behind them and kick.
+    feint: { startup: 5, active: 2, recovery: 12, box: [15, 90, 80, 120],
+      dmg: 20, hitstun: 20, blockstun: 12, push: 400, guard: 'mid',
+      follow: [{ btn: H, to: 'blinkstr' }], limb: 'arm' },
+    blinkstr: { startup: 12, active: 3, recovery: 16, box: [10, 60, 95, 150],
+      dmg: 55, hitstun: 18, blockstun: 12, push: 900, guard: 'mid',
+      teleport: { at: 6, side: 'behind' }, invuln: [2, 8],
+      knockdown: true, limb: 'leg' },
     '5H': { startup: 7, active: 3, recovery: 15, box: [20, 80, 125, 115],
       dmg: 70, hitstun: 17, blockstun: 13, push: 950, guard: 'mid',
       chain: [], cancel: true, limb: 'leg' },
@@ -176,6 +285,14 @@ export const ZIX: FighterDef = {
       dmg: 70, hitstun: 17, blockstun: 12, push: 800, guard: 'mid',
       teleport: { at: 11, side: 'behind' }, invuln: [4, 13],
       special: true, limb: 'leg' },
+    beam_l: { motion: 'dp', btn: L, name: 'Промінь третього ока',
+      startup: 8, active: 4, recovery: 20, box: [20, 120, 180, 260],
+      dmg: 70, hitstun: 18, blockstun: 12, push: 700, guard: 'mid',
+      invuln: [0, 4], launch: [250, 1300], special: true, limb: 'arm' },
+    beam_h: { motion: 'dp', btn: H, name: 'Промінь третього ока (довгий)',
+      startup: 10, active: 5, recovery: 24, box: [20, 120, 240, 300],
+      dmg: 90, hitstun: 18, blockstun: 14, push: 800, guard: 'mid',
+      invuln: [0, 6], launch: [300, 1500], special: true, limb: 'arm' },
   },
 };
 

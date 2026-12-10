@@ -5,7 +5,7 @@
 import { BTN_MASK, DOWN, H, LEFT, RIGHT, toNumpad } from './input-bits.ts';
 import { matchesName } from './motion.ts';
 import { Fighter, S, type FighterData, type FighterState } from './fighter.ts';
-import type { Box, HitProps, ProjectileSpec } from './fighter-defs.ts';
+import type { Box, CmdDir, HitProps, ProjectileSpec } from './fighter-defs.ts';
 
 export const U = 100; // sim units per pixel
 export const STAGE_L = 70 * U;
@@ -69,6 +69,7 @@ export type SimEvent =
   | { type: 'hit'; who: number; x: number; y: number; heavy: boolean; combo?: number }
   | { type: 'block'; who: number; x: number; y: number }
   | { type: 'clash'; x: number; y: number }
+  | { type: 'string'; who: number; name: string }
   | { type: 'fight' }
   | { type: 'round_end'; winner: number; timeout: boolean }
   | { type: 'round_start'; round: number }
@@ -89,6 +90,14 @@ export interface SimState {
 /** Integer division that truncates toward zero (like C / GDScript). */
 export function div(a: number, b: number): number {
   return Math.trunc(a / b);
+}
+
+/** True if numpad direction `d` satisfies a command / string step direction. */
+export function dirMatches(want: CmdDir | undefined, d: number): boolean {
+  if (want === undefined) return true;
+  if (want === 'fwd') return d === 6;
+  if (want === 'back') return d === 4;
+  return d <= 3;
 }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -293,6 +302,14 @@ export class MatchSim {
         this.startThrow(me, op, d === 4);
         return;
       }
+      // Heavy wins when both buttons are buffered (same rule as chains).
+      const btn = me.buf & H ? H : me.buf & BTN_MASK;
+      for (const c of me.def.commands) {
+        if (c.btn === btn && dirMatches(c.dir, d)) {
+          this.startMove(i, c.move);
+          return;
+        }
+      }
       const crouch = d <= 3;
       const heavy = (me.buf & H) !== 0;
       this.startMove(i, (crouch ? '2' : '5') + (heavy ? 'H' : 'L'));
@@ -360,6 +377,9 @@ export class MatchSim {
       me.x = clamp(me.x, STAGE_L, STAGE_R);
       this.events.push({ type: 'teleport', who: i });
     }
+    if (m.dash && me.sf < startup + m.active && !me.move_hit) {
+      me.x = clamp(me.x + m.dash * me.facing, STAGE_L, STAGE_R);
+    }
     if (me.sf === startup) {
       if (m.rise) {
         me.vx = m.rise[0] * me.facing;
@@ -372,6 +392,14 @@ export class MatchSim {
     if (me.move_hit && me.buf && me.sf < total) {
       if (m.cancel && this.trySpecial(i)) return;
       const d = me.dir();
+      // Combo strings: a specific button (and direction) after this move goes into the next step.
+      const btn = me.buf & H ? H : me.buf & BTN_MASK;
+      for (const f of m.follow ?? []) {
+        if (f.btn === btn && dirMatches(f.dir, d)) {
+          this.startMove(i, f.to);
+          return;
+        }
+      }
       for (const c of m.chain ?? []) {
         const wantHeavy = c.endsWith('H');
         const wantCrouch = c.startsWith('2');
@@ -647,6 +675,14 @@ export class MatchSim {
       }
       this.hitstop = HITSTOP_HIT;
       this.events.push({ type: 'hit', who: ai, x: d.x - dirx * 25 * U, y: hbY, heavy: p.dmg >= 70, combo: d.combo });
+      if (melee) {
+        // A whole combo string landed: the announcer calls its name (cosmetic only).
+        for (const c of a.def.combos) {
+          if (c.moves[c.moves.length - 1] === a.move_id && d.combo >= c.moves.length) {
+            this.events.push({ type: 'string', who: ai, name: c.name });
+          }
+        }
+      }
     }
     // Corner pushback: if the defender is at the wall, the attacker slides back.
     if (melee && (d.x <= STAGE_L + 20 * U || d.x >= STAGE_R - 20 * U)) {
