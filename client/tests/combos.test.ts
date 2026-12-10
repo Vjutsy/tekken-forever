@@ -158,13 +158,14 @@ describe('combo strings (in the sim)', () => {
 });
 
 describe('CPU', () => {
-  it('lands named combo strings against a dummy', () => {
+  it('lands named combo strings against a dummy that walks in', () => {
     for (const id of ORDER) {
       const sim = fight(id, id === 'zix' ? 'glorp' : 'zix');
       const cpu = new CpuAI(sim, 0, 5);
       const names = new Set<string>();
       for (let i = 0; i < 6000 && sim.phase !== P.MATCH_END; i++) {
-        sim.step(cpu.read(), 0);
+        // The dummy walks toward the CPU (a zoning Zix would otherwise keep it away all match).
+        sim.step(cpu.read(), sim.f[0].x < sim.f[1].x ? LEFT : RIGHT);
         for (const e of sim.events) if (e.type === 'string') names.add(e.name);
       }
       expect(names.size, id).toBeGreaterThan(0);
