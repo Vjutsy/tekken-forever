@@ -87,6 +87,13 @@ npm run server     # сервер кімнат: http://localhost:8080/health
 
 Безкоштовний сервер засинає, коли ніхто не грає, і прокидається приблизно за хвилину.
 
+## Гра на GitHub Pages
+
+Гра також викладається на **https://vjutsy.github.io/tekken-forever/** після кожного злиття в `main`
+(`.github/workflows/pages.yml`). Один раз треба ввімкнути: **Settings → Pages → Source: GitHub Actions**.
+Онлайн-кімнати там працюють через сервер на Render (`wss://tekken-forever.onrender.com`);
+іншу адресу можна задати змінною репозиторію `SERVER_URL`.
+
 ## Що далі
 
 1. Справжній арт персонажів, звуки, арена.

@@ -76,6 +76,9 @@ Don't bring it back unless asked; it is in git history.)
   else `VITE_SERVER_URL` at build time, else the page's own host (dev on :5173 → :8080).
 - Hosting: `render.yaml` — one free Render web service builds the client and runs
   `server/src/index.ts` with `STATIC_DIR=client/dist`, so the lobby also serves the game.
+  The repo is public, so `.github/workflows/pages.yml` also publishes client/dist to GitHub Pages
+  (https://vjutsy.github.io/tekken-forever/) with `VITE_SERVER_URL` = repo var `SERVER_URL`,
+  default `wss://tekken-forever.onrender.com`. Vite `base: './'` already works under /tekken-forever/.
 - `src/net/peer-msg.ts` — client↔client messages, sent through the server's `relay`. Every
   game message carries `g` (the game seed) so late packets from an earlier game are dropped.
 - Online day: each player runs only their own chore and
@@ -103,4 +106,5 @@ Don't bring it back unless asked; it is in git history.)
 - [x] Rollback netcode (input delay 2 frames, predict, rewind with saveState/loadState)
 - [ ] WebRTC data channel (direct connection, server relay as fallback)
 - [ ] Hosted on Render's free tier (render.yaml ready; owner connects the repo in Render)
+- [x] GitHub Pages workflow (owner enables Settings → Pages → Source: GitHub Actions)
 - [ ] Real art (skeletal cutout animation), sounds, stage
