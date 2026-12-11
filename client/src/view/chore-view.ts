@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import { type Chore, type ChoreId, type ChoreTime, Dishes, Papers, Plants, Sweep } from '../sim/chores.ts';
 import { FONT } from './theme.ts';
+import { SVG_FIGHTERS, bakeChoreFighters, choreKey } from './chore-fighter-art.ts';
 
 const VB = { x: -190, y: -240, w: 420, h: 260 };
 /** Panel size on screen (two side by side, as in the design's split screen). */
@@ -23,7 +24,6 @@ export const CHORE_LAYERS: Record<ChoreId, string[]> = {
   papers: ['back', 'front'],
   plants: [],
 };
-const ART_FIGHTERS = ['glorp', 'zix'];
 
 // The SVG sources are bundled as text (no extra files to host) and handed to Phaser as data URLs.
 const sources = import.meta.glob('../assets/chores/*.svg', { query: '?raw', import: 'default', eager: true }) as
@@ -43,7 +43,7 @@ export function preloadChoreArt(scene: Phaser.Scene): void {
   };
   const lw = PANEL_W;
   const lh = Math.round(VB.h * S);
-  for (const f of ART_FIGHTERS) {
+  for (const f of SVG_FIGHTERS) {
     for (const id of Object.keys(CHORE_FRAMES) as ChoreId[]) {
       svg(`${id}-${f}-bg`, BG_W, PANEL_H);
       for (const l of CHORE_LAYERS[id]) svg(`${id}-${f}-${l}`, lw, lh);
@@ -55,8 +55,13 @@ export function preloadChoreArt(scene: Phaser.Scene): void {
   svg('sweep-pile', Math.round(68 * S), Math.round(38 * S));
 }
 
+/** Bakes chore frames for the picked fighters that have no SVG art. Call from create(). */
+export function prepareChoreFighters(scene: Phaser.Scene, fighters: readonly string[]): void {
+  bakeChoreFighters(scene, fighters, CHORE_FRAMES, PANEL_W);
+}
+
 /** Fighter colors for bars and names (from the design's palettes). */
-export const FIGHTER_COLOR: Record<string, number> = { glorp: 0x7ce35a, zix: 0x9b6bff };
+export const FIGHTER_COLOR: Record<string, number> = { glorp: 0x7ce35a, zix: 0x9b6bff, fungo: 0xff5a3c, bzyk: 0xffc21a };
 export const fighterColor = (id: string) => FIGHTER_COLOR[id] ?? 0x5cd6ff;
 
 interface Particle { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number; kind: 'bub' | 'puff' | 'drop' }
@@ -88,9 +93,8 @@ export class ChoreView {
     private readonly id: ChoreId,
     fighter: string,
   ) {
-    const f = ART_FIGHTERS.includes(fighter) ? fighter : 'glorp';
-    this.fighter = f;
-    const key = (l: string) => `${id}-${f}-${l}`;
+    this.fighter = fighter;
+    const key = (l: string) => choreKey(id, fighter, l);
     this.root = scene.add.container(x, y);
     // Layers sit so that their floor (y = 0) meets the wall's floor.
     const floorY = -VB.y * C;

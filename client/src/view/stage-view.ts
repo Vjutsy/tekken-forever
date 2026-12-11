@@ -93,9 +93,30 @@ export class StageView {
       const c = v(p.x / 100, GROUND_Y - p.y / 100);
       const r = p.w / 100;
       const wob = Math.sin(sim.frame * 0.6) * 3;
-      pen.circle(c, r + 8 + wob, 0x80ffff, 0.25);
-      pen.circle(c, r, 0x7ff9ff);
-      pen.circle(add(c, v(-r * 0.3, -r * 0.3)), r * 0.3, 0xffffff);
+      const owner = sim.f[p.o].charId;
+      if (owner === 'fungo') {
+        // a puffy cloud of glowing spores (rolls along the floor when thrown low)
+        for (let k = 0; k < 5; k++) {
+          const a = sim.frame * 0.15 * (p.vx > 0 ? 1 : -1) + (k * Math.PI * 2) / 5;
+          pen.oCircle(add(c, scale(fromAngle(a), r * 0.5)), r * 0.5, k % 2 ? 0xc8ff6a : 0x9be04a, 3);
+        }
+        pen.circle(c, r * 0.4, 0xeaffb0);
+        pen.circle(add(c, v(-r * 0.3 + wob, -r * 0.7)), 3, 0xc8ff6a, 0.8);
+      } else if (owner === 'bzyk') {
+        // a spinning parcel with tape
+        const g = pen.g;
+        g.save();
+        g.translateCanvas(c.x, c.y);
+        g.rotateCanvas(sim.frame * 0.25 * (p.vx > 0 ? 1 : -1));
+        pen.oRect(-r, -r * 0.8, r * 2, r * 1.6, 0xc98a44, 3);
+        pen.rect(-r, -r * 0.12, r * 2, r * 0.24, 0xf2e6c8);
+        pen.rect(-r * 0.12, -r * 0.8, r * 0.24, r * 1.6, 0xf2e6c8);
+        g.restore();
+      } else {
+        pen.circle(c, r + 8 + wob, 0x80ffff, 0.25);
+        pen.circle(c, r, 0x7ff9ff);
+        pen.circle(add(c, v(-r * 0.3, -r * 0.3)), r * 0.3, 0xffffff);
+      }
     }
     for (const s of this.sparks) {
       const a = 1 - s.age / 16;

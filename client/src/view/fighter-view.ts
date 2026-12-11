@@ -5,60 +5,24 @@
 import Phaser from 'phaser';
 import type { MatchSim } from '../sim/match-sim.ts';
 import { S, type Fighter } from '../sim/fighter.ts';
-import {
-  INK, OUTLINE, Pen, add, angle, clampf, darken, dist, fromAngle, lerp, lerpf, lighten, mul, norm, scale, sub, v, type V,
-} from './draw.ts';
+import { lerp, lerpf, add, clampf, v } from './draw.ts';
+import { FighterPainter, restPose, type Pose } from './fighter-painter.ts';
+
+export { ik } from './fighter-painter.ts';
 
 export const GROUND_Y = 640;
-
-interface Palette {
-  body: number;
-  dark: number;
-  accent: number;
-  eye: number;
-}
-
-const PALETTES: Record<string, Palette> = {
-  glorp: { body: 0x7ce35a, dark: 0x3e9a2e, accent: 0xff6fa8, eye: 0xffffff },
-  zix: { body: 0x9b6bff, dark: 0x5a3aae, accent: 0xffa23a, eye: 0x7ff9ff },
-};
-
-type Eyes = 'open' | 'squint' | 'x';
-type Mouth = 'neutral' | 'yell' | 'ouch' | 'grin';
-
-interface Pose {
-  lean: number;
-  rot: number;
-  drop: number;
-  squash: number;
-  bob: number;
-  hand_f: V;
-  hand_b: V;
-  foot_f: V;
-  foot_b: V;
-  eyes: Eyes;
-  mouth: Mouth;
-}
-
-
-/** Two-bone IK: returns the elbow/knee point. `bend` = +1 / -1 picks the side. */
-export function ik(root: V, target: V, l1: number, l2: number, bend: number): V {
-  const d = clampf(dist(root, target), Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.01);
-  const a = Math.acos(clampf((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
-  return add(root, scale(fromAngle(angle(sub(target, root)) + a * bend), l1));
-}
 
 export class FighterView {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly shadow: Phaser.GameObjects.Graphics;
-  private readonly pen: Pen;
+  private readonly painter: FighterPainter;
   /** Draw somewhere else than the sim position (menu portraits): feet at (x, y), scaled. */
   at: { x: number; y: number; s: number; facing: number } | null = null;
 
   constructor(scene: Phaser.Scene, private sim: MatchSim, private readonly idx: number) {
     this.shadow = scene.add.graphics();
     this.g = scene.add.graphics();
-    this.pen = new Pen(this.g);
+    this.painter = new FighterPainter(this.g);
   }
 
   update(): void {
@@ -78,15 +42,9 @@ export class FighterView {
       g.setPosition(x, GROUND_Y - hpx);
       g.setScale(me.facing, 1);
     }
-    const pal = PALETTES[me.charId];
     const pose = this.pose(me);
     const flash = me.state === S.HITSTUN && me.sf < 3 ? 1.6 : 1;
-    g.save();
-    g.translateCanvas(pose.lean, pose.drop);
-    g.rotateCanvas(pose.rot);
-    if (me.charId === 'glorp') this.drawGlorp(pal, pose, flash);
-    else this.drawZix(pal, pose, flash);
-    g.restore();
+    this.painter.draw(me.charId, pose, flash, this.sim.frame);
   }
 
   /** Switch to another sim (menu: a new fighter was picked). */
@@ -106,12 +64,8 @@ export class FighterView {
     const t = this.sim.frame;
     const crouch = me.isCrouching();
     const bodyH = crouch ? 0.62 : 1;
-    const p: Pose = {
-      lean: 0, rot: 0, drop: 0, squash: bodyH, bob: Math.sin(t * 0.12) * 3,
-      hand_f: v(32, -105 * bodyH), hand_b: v(-22, -100 * bodyH),
-      foot_f: v(18, 0), foot_b: v(-18, 0),
-      eyes: 'open', mouth: 'neutral',
-    };
+    const p: Pose = restPose(bodyH);
+    p.bob = Math.sin(t * 0.12) * 3;
     switch (me.state) {
       case S.WALK_F:
       case S.WALK_B: {
@@ -205,205 +159,5 @@ export class FighterView {
       p.hand_f = ext < 0 ? add(p.hand_f, v(-20 * -ext * 4, 0)) : lerp(p.hand_f, target, ext);
       p.lean = 8 * e;
     }
-  }
-
-  // ------------------------------------------------------------ rig helpers
-
-  /** A two-bone limb with ink outline. Returns the end point (hand / foot). */
-  private limb(root: V, target: V, l1: number, l2: number, bend: number, width: number, col: number, stretchy = false): V {
-    let end = target;
-    const far = dist(root, target) > l1 + l2;
-    if (!stretchy && far) end = add(root, scale(norm(sub(target, root)), l1 + l2));
-    let mid = ik(root, end, l1, l2, bend);
-    if (stretchy && far) mid = lerp(root, end, 0.5);
-    const pen = this.pen;
-    // ink pass for both bones first, then the fill, so the elbow has no seam
-    for (const [a, b] of [[root, mid], [mid, end]] as const) {
-      pen.line(a, b, INK, width + OUTLINE * 2);
-      pen.circle(a, width / 2 + OUTLINE, INK);
-      pen.circle(b, width / 2 + OUTLINE, INK);
-    }
-    for (const [a, b] of [[root, mid], [mid, end]] as const) {
-      pen.line(a, b, col, width);
-      pen.circle(a, width / 2, col);
-      pen.circle(b, width / 2, col);
-    }
-    return end;
-  }
-
-  /** A cartoon foot: an outlined oval pointing forward. */
-  private foot(at: V, col: number, size: number): void {
-    this.pen.oEllipse(add(at, v(size * 0.35, -size * 0.15)), size * 0.75, size * 0.42, col);
-  }
-
-  /** A three-finger mitten. */
-  private mitten(at: V, col: number, r: number, open: boolean): void {
-    const pen = this.pen;
-    pen.oCircle(at, r, col);
-    if (open) {
-      for (const a of [-0.7, 0, 0.7]) pen.oCircle(add(at, scale(fromAngle(a), r * 0.95)), r * 0.38, col, 3);
-      pen.circle(at, r * 0.8, col);
-    } else {
-      pen.oCircle(add(at, v(-r * 0.2, -r * 0.85)), r * 0.42, col, 3); // thumb
-      pen.circle(at, r * 0.8, col);
-    }
-  }
-
-  private eye(c: V, r: number, kind: Eyes, eyeCol: number, lid: number | null = null): void {
-    const pen = this.pen;
-    if (kind === 'x') {
-      pen.oCircle(c, r, eyeCol, 3);
-      pen.line(add(c, v(-r * 0.5, -r * 0.5)), add(c, v(r * 0.5, r * 0.5)), INK, 3);
-      pen.line(add(c, v(-r * 0.5, r * 0.5)), add(c, v(r * 0.5, -r * 0.5)), INK, 3);
-      return;
-    }
-    if (kind === 'squint') {
-      pen.oCircle(c, r, lid ?? eyeCol, 3);
-      pen.line(add(c, v(-r * 0.8, 0)), add(c, v(r * 0.8, 0)), INK, 4);
-      return;
-    }
-    pen.oCircle(c, r, eyeCol, 3);
-    pen.circle(add(c, v(r * 0.32, r * 0.05)), r * 0.5, INK);
-    pen.circle(add(c, v(r * 0.15, -r * 0.18)), r * 0.17, 0xffffff);
-    // heavy upper lid gives the bored, unimpressed cartoon look
-    if (lid !== null) {
-      this.g.fillStyle(lid, 1).slice(c.x, c.y, r, Math.PI * 1.08, Math.PI * 1.92, false).fillPath();
-      pen.line(add(c, v(-r * 0.95, -r * 0.28)), add(c, v(r * 0.95, -r * 0.28)), INK, 3);
-    }
-  }
-
-  private mouth(c: V, kind: Mouth, w: number): void {
-    const pen = this.pen;
-    switch (kind) {
-      case 'yell':
-        pen.oEllipse(c, w * 0.5, w * 0.42, 0x5a0a22, 3);
-        pen.rect(c.x - w * 0.35, c.y - w * 0.42, w * 0.7, w * 0.18, 0xffffff); // teeth
-        pen.ellipse(add(c, v(0, w * 0.2)), w * 0.28, w * 0.14, 0xff6f8a); // tongue
-        break;
-      case 'ouch':
-        pen.oEllipse(add(c, v(0, 4)), w * 0.3, w * 0.2, 0x5a0a22, 3);
-        break;
-      case 'grin':
-        this.g.fillStyle(0x5a0a22, 1).slice(c.x, c.y, w * 0.5, 0.15, Math.PI - 0.15, false).fillPath();
-        pen.arc(c, w * 0.5, 0.15, Math.PI - 0.15, INK, 3);
-        pen.line(add(c, v(-w * 0.48, 1)), add(c, v(w * 0.48, 1)), INK, 3);
-        pen.rect(c.x - w * 0.38, c.y + 1, w * 0.76, w * 0.14, 0xffffff);
-        break;
-      default:
-        pen.line(add(c, v(-w * 0.32, 0)), add(c, v(w * 0.3, 3)), INK, 4);
-    }
-  }
-
-  // ------------------------------------------------------------ characters
-
-  /** Glorp (design variant C, "Здоровань"): a wide, squat green jelly with thick rubber arms,
-   *  big fists, one eye on a stalk, a single tooth, and a swallowed bolt in the belly. */
-  private drawGlorp(pal: Palette, p: Pose, flash: number): void {
-    const pen = this.pen;
-    const t = this.sim.frame;
-    const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
-    const hipY = -40 * sq;
-    // back limbs
-    const fb = this.limb(v(-12, hipY), p.foot_b, 26, 24, 1, 16, dark);
-    this.foot(fb, dark, 20);
-    const hb = this.limb(v(16, -92 * sq), p.hand_b, 34, 34, 1, 18, dark, true);
-    this.mitten(hb, dark, 16, false);
-    // body: wobble on the outline
-    const wob = Math.sin(t * 0.18) * 2;
-    const c = v(0, -84 * sq + p.bob);
-    const rx = 58 + (1 - sq) * 14 + wob;
-    const ry = 56 * sq - wob;
-    pen.oEllipse(c, rx, ry, body);
-    // jelly shine + belly with a swallowed bolt inside
-    pen.ellipse(add(c, v(-18, -26 * sq)), 10, 16 * sq, lighten(body, 0.55));
-    pen.ellipse(add(c, v(8, 20 * sq)), 26, 28 * sq, lighten(body, 0.22));
-    pen.rect(c.x + 2, c.y + 14 * sq, 14, 6, 0x9aa4b0);
-    pen.circle(add(c, v(2, 17 * sq)), 5, 0x9aa4b0);
-    // bubbles drift up inside the jelly
-    for (let k = 0; k < 3; k++) {
-      const by = ((t * 0.6 + k * 30) % 70) - 35;
-      pen.circle(add(c, v(-10 + k * 12, by * sq)), 3, lighten(body, 0.4));
-    }
-    // front leg
-    const ff = this.limb(v(12, hipY), p.foot_f, 26, 24, 1, 17, darken(body, 0.08));
-    this.foot(ff, darken(body, 0.08), 22);
-    // eye stalk
-    const stalkTop = add(c, v(8 + Math.sin(t * 0.1) * 3, -ry - 30));
-    pen.oLine(add(c, v(4, -ry + 12)), stalkTop, body, 10);
-    this.eye(stalkTop, 19, p.eyes, pal.eye, p.eyes === 'open' ? body : null);
-    this.mouth(add(c, v(28, -6 * sq)), p.mouth, 24);
-    if (p.mouth === 'neutral') {
-      // the one tooth that sticks out
-      pen.oTri(add(c, v(30, -4 * sq)), add(c, v(38, -4 * sq)), add(c, v(34, 5 * sq)), 0xffffff);
-    }
-    // cheek spot
-    pen.circle(add(c, v(42, 6 * sq)), 6, pal.accent);
-    // front arm last: rubber, stretches for the long punch
-    const hand = this.limb(v(22, -92 * sq + p.bob), p.hand_f, 34, 34, 1, 20, body, true);
-    this.mitten(hand, lighten(body, 0.08), 19, p.mouth === 'grin');
-  }
-
-  /** Zix (design variant B, "Шолом-акваріум"): small and twitchy, three eyes under a glass
-   *  dome helmet with a grey rim, antenna, spindly limbs, boots and a jet backpack. */
-  private drawZix(pal: Palette, p: Pose, flash: number): void {
-    const pen = this.pen;
-    const t = this.sim.frame;
-    const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
-    const accent = mul(pal.accent, flash);
-    const hipY = -55 * sq;
-    const fb = this.limb(v(-8, hipY), p.foot_b, 32, 30, 1, 9, dark);
-    this.boot(fb, darken(accent, 0.3));
-    const hb = this.limb(v(10, -110 * sq), p.hand_b, 30, 30, -1, 8, dark);
-    pen.oCircle(hb, 7, dark, 3);
-    const c = v(0, -105 * sq + p.bob);
-    // jet pack with flame
-    pen.oRect(c.x - 46, c.y - 24, 20, 48, accent);
-    pen.rect(c.x - 42, c.y - 18, 12, 6, lighten(accent, 0.4));
-    if (t % 6 < 4) {
-      const fl = 14 + (t % 3) * 6;
-      pen.oTri(add(c, v(-44, 26)), add(c, v(-28, 26)), add(c, v(-36, 26 + fl)), 0xffe066);
-    }
-    pen.oEllipse(c, 33, 53 * sq, body);
-    pen.ellipse(add(c, v(-12, -22 * sq)), 7, 14 * sq, lighten(body, 0.45));
-    pen.ellipse(add(c, v(5, 18 * sq)), 18, 22 * sq, lighten(body, 0.22));
-    // belt
-    pen.rect(c.x - 31, c.y + 30 * sq, 62, 7, darken(accent, 0.25));
-    pen.rect(c.x - 5, c.y + 29 * sq, 10, 9, 0xffe066);
-    const ff = this.limb(v(8, hipY), p.foot_f, 32, 30, 1, 10, darken(body, 0.08));
-    this.boot(ff, darken(accent, 0.2));
-    // antenna on top of the dome
-    const domeC = add(c, v(0, -20 * sq));
-    const domeR = 38;
-    const ant = add(domeC, v(-2 + Math.sin(t * 0.25) * 4, -domeR * sq - 30));
-    pen.oLine(add(domeC, v(0, -domeR * sq)), ant, dark, 4, 3);
-    pen.oCircle(ant, 7, t % 40 < 20 ? accent : lighten(accent, 0.5), 3);
-    // three eyes, slightly out of sync (blink), seen through the glass
-    for (let k = 0; k < 3; k++) {
-      const blink = (t + k * 17) % 150 < 6;
-      this.eye(add(c, v(-8 + k * 13, -24 * sq + (k % 2) * -9)), 8, blink ? 'squint' : p.eyes, pal.eye);
-    }
-    this.mouth(add(c, v(15, 8 * sq)), p.mouth, 18);
-    // glass dome: a pale tint, an ink edge and two shine marks, then the grey rim
-    const g = this.g;
-    g.fillStyle(0xc7aeff, 0.28).slice(domeC.x, domeC.y, domeR, Math.PI, 0, false).fillPath();
-    g.lineStyle(OUTLINE, INK, 1).beginPath();
-    g.arc(domeC.x, domeC.y, domeR, Math.PI, 0, false);
-    g.strokePath();
-    pen.arc(domeC, domeR - 8, Math.PI * 1.12, Math.PI * 1.38, 0xffffff, 4, 0.9);
-    pen.circle(add(domeC, v(-domeR * 0.72, -domeR * 0.15)), 3, 0xffffff, 0.9);
-    pen.oRect(domeC.x - domeR - 6, domeC.y - 3, (domeR + 6) * 2, 8, 0xb8c0cc, 3);
-    pen.rect(domeC.x - domeR - 2, domeC.y - 2, (domeR + 2) * 2, 2, 0xffffff, 0.8);
-    const hand = this.limb(v(14, -110 * sq + p.bob), p.hand_f, 30, 30, -1, 9, body);
-    pen.oCircle(hand, 9, accent, 3);
-  }
-
-  private boot(at: V, col: number): void {
-    const pen = this.pen;
-    pen.oEllipse(add(at, v(8, -6)), 15, 9, col);
-    pen.rect(at.x - 4, at.y - 14, 16, 4, lighten(col, 0.4));
   }
 }
