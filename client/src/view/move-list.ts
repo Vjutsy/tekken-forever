@@ -5,6 +5,7 @@ import { FONT } from './theme.ts';
 import { fighterColor } from './chore-view.ts';
 import { moveList } from './move-text.ts';
 import { button } from '../scenes/button.ts';
+import { PAD, platform } from '../input/platform.ts';
 
 const W = 1280;
 const H = 720;
@@ -27,7 +28,7 @@ export class MoveListPanel {
         fontFamily: FONT, fontSize: '15px', color: '#d8c8ff',
       }).setOrigin(0.5);
     this.cols = scene.add.container(0, 0);
-    const close = button(scene, W / 2, H - 80, 220, 52, 'Закрити (P)', onClose, { size: 20, fill: 0xffe066 });
+    const close = button(scene, W / 2, H - 80, 220, 52, `Закрити (${platform() === 'console' ? PAD.b : 'P'})`, onClose, { size: 20, fill: 0xffe066 });
     this.root = scene.add.container(0, 0, [shade, g, title, legend, this.cols, close.container])
       .setDepth(300).setVisible(false);
   }
