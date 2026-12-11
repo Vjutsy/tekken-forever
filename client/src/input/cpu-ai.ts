@@ -38,6 +38,19 @@ export const LEVELS: Readonly<Record<CpuLevel, CpuTuning>> = {
 
 export const LEVEL_NAMES: Readonly<Record<CpuLevel, string>> = { 1: 'легкий', 2: 'середній', 3: 'важкий' };
 
+/** The motion of the fighter's projectile special, if it has one. */
+function projectileMotion(me: Fighter): string | undefined {
+  for (const id of me.def.specials) {
+    const m = me.def.moves[id];
+    if (m.proj) return m.motion;
+  }
+  return undefined;
+}
+
+function zonesWithQcf(me: Fighter): boolean {
+  return projectileMotion(me) === 'qcf';
+}
+
 export class CpuAI implements InputSource {
   readonly level: CpuLevel;
   private readonly t: CpuTuning;
@@ -137,16 +150,20 @@ export class CpuAI implements InputSource {
       this.set(0, 10, true);
       return;
     }
-    const glorp = me.charId === 'glorp';
+    // A zoner throws its projectile with the quarter circle forward (Zix, Fungo); a brawler
+    // uses its forward specials up close. Read from the move data, so new fighters just work.
+    const zoner = zonesWithQcf(me);
+    const shooter = projectileMotion(me);
     if (dist > 380) {
-      if (!glorp && r < 40) this.motion([2, 3, 6], r < 20 ? L : H, fwd);
+      if (zoner && r < 40) this.motion([2, 3, 6], r < 20 ? L : H, fwd);
+      else if (shooter === 'qcb' && r < 30) this.motion([2, 1, 4], r < 15 ? L : H, fwd);
       else if (r < 55) this.set(UP | fwd, 1, false);
       else this.set(fwd, 16, true);
     } else if (dist > 170) {
-      if (glorp && r < 25) this.motion([2, 3, 6], L, fwd);
-      else if (!glorp && r < 28) this.motion([2, 3, 6], r < 20 ? L : H, fwd);
-      else if (!glorp && r < 36) this.motion([2, 1, 4], L, fwd);
-      else if (glorp && r < 32) this.motion([2, 1, 4], L, fwd);
+      if (!zoner && r < 25) this.motion([2, 3, 6], L, fwd);
+      else if (zoner && r < 28) this.motion([2, 3, 6], r < 20 ? L : H, fwd);
+      else if (zoner && r < 36) this.motion([2, 1, 4], L, fwd);
+      else if (!zoner && r < 32) this.motion([2, 1, 4], L, fwd);
       else if (r < 60) this.set(fwd, 10, true);
       else if (r < 70) this.set(UP | fwd, 1, false);
       else if (r < 82) this.set(back, 10, true);

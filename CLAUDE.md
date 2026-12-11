@@ -100,6 +100,11 @@ Don't bring it back unless asked; it is in git history.)
 - Round 1 of a match shows the controls at the bottom for 15 s (`view/controls-hint.ts`).
 - Game feel (shake, KO flash, offline KO slow motion) is view-only: `view/impact.ts`.
 - Keep the view replaceable: real skeletal art should only touch `src/view/`.
+- Fighter art: `view/fighter-painter.ts` draws every character from a `Pose` (fight, menu, chores).
+  A new fighter = data in `fighter-defs.ts` (+ `ORDER`), a palette and a `draw…` method there, a HUD face
+  (`hud.ts`), a color (`FIGHTER_COLOR`), its projectile look (`stage-view.ts`). Chores: fighters without
+  design SVG frames get frames baked from the painter (`view/chore-fighter-art.ts`). The CPU reads the
+  move data (zoner = qcf projectile), so it needs no per-fighter code. Check balance with hard CPU vs hard CPU.
 - Numpad notation for directions in code and docs (6 = forward, 2 = down, 236 = quarter circle forward).
 - Keys are read by `KeyboardEvent.code` (physical keys), so a Ukrainian layout still works.
 
@@ -107,6 +112,7 @@ Don't bring it back unless asked; it is in git history.)
 
 - [x] Deterministic sim: walk, jump, crouch, normals, chains, specials, throws, rounds
 - [x] Two fighters: Glorp (rubber jelly brawler), Zix (three-eyed teleporter, projectile)
+- [x] Four fighters: + Fungo (slow mushroom zoner: spores, long roots), Bzyk (fast four-armed fly courier)
 - [x] Local play: 2 players on one device, vs CPU, touch controls
 - [x] Lobby server with room codes + signaling relay
 - [x] Port from Godot to Phaser 4 + TypeScript (history: the Godot version is in git before this)

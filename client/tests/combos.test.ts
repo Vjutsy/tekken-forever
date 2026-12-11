@@ -44,10 +44,16 @@ describe('combo strings (move data)', () => {
     });
   }
 
-  it('the two fighters have different strings and specials', () => {
+  it('every fighter has its own strings and specials', () => {
     const names = (id: string) => ALL[id].combos.map((c) => c.name);
-    expect(names('glorp').filter((n) => names('zix').includes(n))).toEqual([]);
-    expect(ALL.glorp.specials.filter((s) => ALL.zix.specials.includes(s))).toEqual([]);
+    const specials = (id: string) => ALL[id].specials.map((s) => ALL[id].moves[s].name);
+    for (const a of ORDER) {
+      for (const b of ORDER) {
+        if (a === b) continue;
+        expect(names(a).filter((n) => names(b).includes(n)), `${a}/${b}`).toEqual([]);
+        expect(specials(a).filter((n) => specials(b).includes(n)), `${a}/${b}`).toEqual([]);
+      }
+    }
   });
 });
 

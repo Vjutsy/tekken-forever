@@ -13,7 +13,7 @@ import { LocalInput } from '../input/local-input.ts';
 import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
 import type { InputSource } from '../input/input-source.ts';
-import { ChoreView, PANEL_H, PANEL_W, fighterColor, preloadChoreArt } from '../view/chore-view.ts';
+import { ChoreView, PANEL_H, PANEL_W, fighterColor, preloadChoreArt, prepareChoreFighters } from '../view/chore-view.ts';
 import { ChoreTutorial, type TutorialKeys } from '../view/chore-tutorial.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
@@ -93,6 +93,7 @@ export class ChoresScene extends Phaser.Scene {
   }
 
   create(): void {
+    prepareChoreFighters(this, [this.cfg.c1, this.cfg.c2]);
     const { cfg } = this;
     this.cameras.main.setBackgroundColor(0x1b0d33);
     const k = keys();
@@ -160,9 +161,8 @@ export class ChoresScene extends Phaser.Scene {
     this.heard = [0, 1].map(() => ({ step: 0, mistakes: 0, done: false }));
     this.ready = [!this.humanHere(0), !this.humanHere(1)];
     this.prevBits = [0, 0];
-    const art = (f: string) => (f === 'zix' ? 'zix' : 'glorp');
     const rows = [0, 1].map((i) => this.tutorialKeys(i)).filter((r): r is TutorialKeys => r !== null);
-    this.tut.show(id, art(fighters[this.humanHere(1) && !this.humanHere(0) ? 1 : 0]), rows, [names[0], names[1]],
+    this.tut.show(id, (fighters[this.humanHere(1) && !this.humanHere(0) ? 1 : 0]), rows, [names[0], names[1]],
       [fighterColor(fighters[0]), fighterColor(fighters[1])], this.idx === 0);
     this.hudTxt?.pill.setText(`Справа ${this.idx + 1} з ${CHORES_PER_MATCH} · ${CHORE_INFO[id].name}`);
   }
