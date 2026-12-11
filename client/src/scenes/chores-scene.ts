@@ -21,6 +21,8 @@ import { P_COLORS, P_CSS, fmtSeconds, type DayConfig } from './flow.ts';
 import type { MatchConfig } from './match-scene.ts';
 import { net } from '../net/net-client.ts';
 import { sfx } from '../view/sfx.ts';
+import { NAV_OK, NAV_SELECT, NavRepeat, readAllPads } from '../input/pad-nav.ts';
+import { choreKeys, platform, prompt } from '../input/platform.ts';
 
 const STEP_MS = 1000 / 60;
 const cssColor = (id: string) => `#${fighterColor(id).toString(16).padStart(6, '0')}`;
@@ -65,6 +67,7 @@ export class ChoresScene extends Phaser.Scene {
   private heard: { step: number; mistakes: number; done: boolean }[] = [];
   private peerFinal = new Map<number, ChoreTime>();
   private sentFinal = false;
+  private padNav = new NavRepeat();
 
   constructor() {
     super('chores');
@@ -86,6 +89,7 @@ export class ChoresScene extends Phaser.Scene {
     this.summary = [];
     this.result = null;
     this.peerFinal = new Map();
+    this.padNav = new NavRepeat();
   }
 
   private get me(): number {
@@ -111,10 +115,7 @@ export class ChoresScene extends Phaser.Scene {
     this.makeHud();
     this.tut = new ChoreTutorial(this);
     const off = k.onPress((code) => {
-      if (code === 'Escape') {
-        if (cfg.online) net().close();
-        this.scene.start('menu');
-      }
+      if (code === 'Escape') this.toMenu();
       if ((code === 'Enter' || code === 'KeyJ' || code === 'Space') && this.phase === 'summary') this.toFight();
     });
     const offs = [off];
@@ -248,7 +249,16 @@ export class ChoresScene extends Phaser.Scene {
     }
   }
 
+  private toMenu(): void {
+    if (this.cfg.online) net().close();
+    this.scene.start('menu');
+  }
+
   override update(_time: number, delta: number): void {
+    // Gamepad: Select leaves to the menu, A goes on to the fight from the summary.
+    const pad = this.padNav.step(readAllPads());
+    if (pad & NAV_SELECT) return this.toMenu();
+    if (pad & NAV_OK && this.phase === 'summary') return this.toFight();
     this.acc += Math.min(delta, 250);
     while (this.acc >= STEP_MS) {
       this.acc -= STEP_MS;
@@ -335,8 +345,7 @@ export class ChoresScene extends Phaser.Scene {
     if (!this.humanHere(i)) return null;
     const first = this.cfg.online ? true : i === 0;
     const touch = first && !!this.cfg.touch;
-    const k = touch ? { l: 'Л', h: 'С', a: '←', d: '→' }
-      : first ? { l: 'J', h: 'K', a: 'A', d: 'D' } : { l: ',', h: '.', a: '←', d: '→' };
+    const k = choreKeys(platform(), first, touch);
     const label = touch ? 'Пальцем' : this.cfg.online || this.cfg.vsCpu ? 'Ти' : `Гравець ${i + 1}`;
     switch (this.list[this.idx]) {
       case 'dishes': return { label, a: k.l, b: k.h, touch };
@@ -350,10 +359,10 @@ export class ChoresScene extends Phaser.Scene {
     const cpu = this.cfg.demo || (i === 1 && this.cfg.vsCpu);
     if (this.cfg.online && i !== this.me) return '';
     if (cpu) return 'CPU';
-    // This device's first player (and the online player) uses J/K + A/D; local player 2 uses , . and arrows.
+    // This device's first player (and the online player) uses J/K + A/D; local player 2 uses , . and arrows;
+    // on a console both use their gamepad.
     const first = this.cfg.online ? true : i === 0;
-    const k = first && this.cfg.touch ? { l: 'Л', h: 'С', a: '←', d: '→' }
-      : first ? { l: 'J', h: 'K', a: 'A', d: 'D' } : { l: ',', h: '.', a: '←', d: '→' };
+    const k = choreKeys(platform(), first, first && !!this.cfg.touch);
     switch (this.list[this.idx]) {
       case 'dishes': return `[${k.l}] [${k.h}] чергуй, щоб терти!`;
       case 'sweep': return `[${k.a}] [${k.d}] чергуй, щоб мести!`;
@@ -454,7 +463,7 @@ export class ChoresScene extends Phaser.Scene {
     const firstTxt = res.first < 0 ? 'Нічия у справах: ніхто не має форри.'
       : `${names[res.first]} впорався першим і б'є першим: ${names[1 - res.first]} ще задихається 1,5 с!`;
     txt(640, y2 + 200, firstTxt, 24, '#ffe066', true).setOrigin(0.5, 0);
-    add(button(this, 640, 650, 360, 76, "До бою!  (J / Enter)", () => this.toFight(), { size: 28, fill: 0xffe066 }).container);
+    add(button(this, 640, 650, 360, 76, `До бою!  (${prompt('ok')})`, () => this.toFight(), { size: 28, fill: 0xffe066 }).container);
   }
 
   private toFight(): void {

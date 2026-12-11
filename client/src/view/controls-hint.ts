@@ -8,10 +8,14 @@ import { FONT } from './theme.ts';
 /** How long the hint stays up after FIGHT!, in frames. */
 export const HINT_FRAMES = 15 * 60;
 
-export type HintMode = 'one' | 'two' | 'touch';
+export type HintMode = 'one' | 'two' | 'touch' | 'pad' | 'pad2';
 
 export function hintText(mode: HintMode): string {
   switch (mode) {
+    case 'pad':
+      return 'Стік або хрестовина — рух  •  Ⓐ / Ⓧ — легкий удар, Ⓑ / Ⓨ — сильний  •  назад від суперника — блок  •  Start — прийоми';
+    case 'pad2':
+      return 'Геймпад 1 — гравець 1, геймпад 2 — гравець 2  •  Ⓐ / Ⓧ — легкий, Ⓑ / Ⓨ — сильний  •  назад — блок  •  Start — прийоми';
     case 'touch':
       return 'Стік — рух і стрибок  •  Л — легкий удар, С — сильний  •  стік від суперника — блок';
     case 'two':

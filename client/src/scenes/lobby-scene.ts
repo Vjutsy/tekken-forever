@@ -9,6 +9,9 @@ import type { PeerMsg } from '../net/peer-msg.ts';
 import { FONT } from '../view/theme.ts';
 import { button } from './button.ts';
 import { startOnline } from './flow.ts';
+import { FocusNav } from './focus-nav.ts';
+import { NAV_BACK, NAV_START, NAV_X } from '../input/pad-nav.ts';
+import { PAD, applyCursor, platform } from '../input/platform.ts';
 
 export interface LobbyConfig {
   char: string;
@@ -55,6 +58,10 @@ export class LobbyScene extends Phaser.Scene {
   create(): void {
     const W = 1280;
     this.cameras.main.setBackgroundColor(0x1b0d33);
+    applyCursor();
+    // Gamepad: the focus moves over every button (the code keys too); B goes back,
+    // X erases, Start joins.
+    const nav = new FocusNav(this);
     const t = (y: number, size: number, color = '#ffffff') =>
       this.add.text(W / 2, y, '', { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: 'bold', align: 'center' })
         .setOrigin(0.5);
@@ -69,10 +76,10 @@ export class LobbyScene extends Phaser.Scene {
     this.codeTxt = t(260, 96, '#ffffff').setStroke('#2a0b4a', 12);
     this.status = t(360, 26, '#d8c8ff');
 
-    this.chooseUi = this.add.container(0, 0, [
-      button(this, W / 2, 300, 520, 84, 'Створити кімнату', () => this.createRoom(), { size: 30 }).container,
-      button(this, W / 2, 410, 520, 84, 'Увійти за кодом', () => this.showEnter(), { size: 30 }).container,
-    ]);
+    const create = button(this, W / 2, 300, 520, 84, 'Створити кімнату', () => this.createRoom(), { size: 30 });
+    const enter = button(this, W / 2, 410, 520, 84, 'Увійти за кодом', () => this.showEnter(), { size: 30 });
+    nav.add(create, enter, pick);
+    this.chooseUi = this.add.container(0, 0, [create.container, enter.container]);
 
     // On-screen keyboard: works with touch, mouse and a real keyboard.
     const keysUi: Phaser.GameObjects.GameObject[] = [];
@@ -80,13 +87,24 @@ export class LobbyScene extends Phaser.Scene {
     [...CODE_ALPHABET].forEach((ch, i) => {
       const x = W / 2 - ((perRow - 1) * 74) / 2 + (i % perRow) * 74;
       const y = 400 + Math.floor(i / perRow) * 70;
-      keysUi.push(button(this, x, y, 64, 58, ch, () => this.type(ch), { size: 26 }).container);
+      const b = button(this, x, y, 64, 58, ch, () => this.type(ch), { size: 26 });
+      nav.add(b);
+      keysUi.push(b.container);
     });
-    keysUi.push(button(this, W / 2 - 150, 620, 250, 62, '⌫ Стерти', () => this.type('back'), { size: 24 }).container);
-    keysUi.push(button(this, W / 2 + 150, 620, 250, 62, 'Увійти', () => this.joinRoom(), { size: 26 }).container);
+    const pad = platform() === 'console';
+    const erase = button(this, W / 2 - 150, 620, 250, 62, pad ? `⌫ Стерти (${PAD.x})` : '⌫ Стерти', () => this.type('back'), { size: 24 });
+    const join = button(this, W / 2 + 150, 620, 250, 62, pad ? 'Увійти (Start)' : 'Увійти', () => this.joinRoom(), { size: 26 });
+    nav.add(erase, join);
+    keysUi.push(erase.container, join.container);
     this.enterUi = this.add.container(0, 0, keysUi).setVisible(false);
 
-    button(this, 110, 40, 180, 52, '← Назад', () => this.back(), { size: 22 });
+    nav.add(button(this, 110, 40, 180, 52, pad ? `← Назад (${PAD.b})` : '← Назад', () => this.back(), { size: 22 }));
+    this.events.on('update', () => {
+      const p = nav.update();
+      if (p & NAV_BACK) this.back();
+      else if (this.mode === 'enter' && p & NAV_X) this.type('back');
+      else if (this.mode === 'enter' && p & NAV_START) this.joinRoom();
+    });
 
     const offKeys = keys().onPress((code) => {
       if (code === 'Escape') return this.back();
@@ -106,6 +124,7 @@ export class LobbyScene extends Phaser.Scene {
       offKeys();
       offNet();
       offPeer();
+      this.events.off('update');
     });
     if (this.cfg.code) this.showEnter();
     this.refresh();
