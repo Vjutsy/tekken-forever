@@ -94,16 +94,20 @@ Don't bring it back unless asked; it is in git history.)
 ## Conventions
 
 - Small PRs, each with tests for new sim behavior. Run `npm test` and `npm run typecheck` before pushing.
-- CPU: `input/cpu-ai.ts`, levels 1..3 tuned in `LEVELS` (menu button, localStorage `tf-cpu-level`).
+- Settings screen (`scenes/settings-scene.ts`, menu button «Налаштування», O / Select): chores on/off,
+  platform, CPU level, sound, controls hint. Values in `src/settings.ts` (localStorage `tf-day`,
+  `tf-cpu-level`, `tf-hints`; platform and sound keep their own keys). The main menu shows only the
+  modes, fighters, the move list and a one-line summary of the settings. Put new options there.
+- CPU: `input/cpu-ai.ts`, levels 1..3 tuned in `LEVELS` (settings screen, localStorage `tf-cpu-level`).
   `tests/cpu.test.ts` checks hard > medium > easy and that hard beats a button masher.
   Balance check: play many CPU matches headless (`node --experimental-transform-types`, see tests for a loop).
-- Platform (`input/platform.ts`, menu "Граю на: ПК / Консоль / Телефон", localStorage `tf-platform`):
+- Platform (`input/platform.ts`, settings "Граю на: ПК / Консоль / Телефон", localStorage `tf-platform`):
   changes button prompts (`prompt()`, `choreKeys()`), touch buttons (phone) and hides the cursor (console).
   Every screen works with a gamepad: `scenes/focus-nav.ts` (`FocusNav`) moves a ring between `button()`s,
   `input/pad-nav.ts` reads pads (A ok, B back, Y moves, Start, Select) with auto-repeat. New buttons
   should be added to the scene's `FocusNav`.
-- "Без справ — одразу бій" (menu, localStorage `tf-day`) skips the chores in every mode; online the host's choice wins.
-- Round 1 of a match shows the controls at the bottom for 15 s (`view/controls-hint.ts`).
+- "Хатні справи перед боєм: Ні — одразу бій" (settings, localStorage `tf-day`) skips the chores in every mode; online the host's choice wins.
+- Round 1 of a match shows the controls at the bottom for 15 s (`view/controls-hint.ts`), unless switched off in settings.
 - Game feel (shake, KO flash, offline KO slow motion) is view-only: `view/impact.ts`.
 - Keep the view replaceable: real skeletal art should only touch `src/view/`.
 - Numpad notation for directions in code and docs (6 = forward, 2 = down, 236 = quarter circle forward).

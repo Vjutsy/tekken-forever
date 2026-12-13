@@ -11,39 +11,13 @@ import type { MatchConfig } from './match-scene.ts';
 import { startDay, type DayConfig } from './flow.ts';
 import { MoveListPanel } from '../view/move-list.ts';
 import type { LobbyConfig } from './lobby-scene.ts';
-import { LEVEL_NAMES, type CpuLevel } from '../input/cpu-ai.ts';
-import { PAD, PLATFORM_NAMES, applyCursor, nextPlatform, platform, prompt, setPlatform } from '../input/platform.ts';
-import { NAV_BACK, NAV_OK, NAV_Y, padCount } from '../input/pad-nav.ts';
+import { PAD, applyCursor, platform, prompt } from '../input/platform.ts';
+import { settings, settingsSummary } from '../settings.ts';
+import { NAV_BACK, NAV_OK, NAV_SELECT, NAV_Y, padCount } from '../input/pad-nav.ts';
 import { FocusNav } from './focus-nav.ts';
-
-const LEVEL_KEY = 'tf-cpu-level';
-const DAY_KEY = 'tf-day';
-
-/** Whole day (chores → fight) or straight to the fight, as picked last time. */
-function savedDay(): boolean {
-  try {
-    return localStorage.getItem(DAY_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
-/** The CPU level the player picked last time (kept on this device). */
-function savedLevel(): CpuLevel {
-  try {
-    const v = Number(localStorage.getItem(LEVEL_KEY));
-    if (v === 1 || v === 2 || v === 3) return v;
-  } catch {
-    // storage blocked: use the default
-  }
-  return 2;
-}
 
 export class MenuScene extends Phaser.Scene {
   private picks = [0, 1];
-  /** whole day (chores → fight) or straight to the fight */
-  private day = savedDay();
-  private cpuLevel: CpuLevel = savedLevel();
 
   constructor() {
     super('menu');
@@ -120,53 +94,23 @@ export class MenuScene extends Phaser.Scene {
       button(this, W / 2, 428, 436, 62, 'Онлайн: з різних пристроїв', () => this.online(), { size: 25, fill: 0xffa23a }),
     );
     nav.set(vsCpu);
-    // Skip the chores: straight to the fight, in every mode (CPU, two players, online).
-    const dayBtn = button(this, W / 2 - 118, 510, 228, 50, '', () => {
-      this.day = !this.day;
-      try {
-        localStorage.setItem(DAY_KEY, this.day ? '1' : '0');
-      } catch {
-        // storage blocked: keep it for this session only
-      }
-      dayLabel();
-    }, { size: 16, fill: 0xc58cff });
-    const dayLabel = () => dayBtn.setLabel(this.day ? 'Хатні справи: так' : 'Без справ — одразу бій');
-    dayLabel();
-    const help = this.add.text(W / 2, 672, '', {
-      fontFamily: FONT, fontSize: '15px', color: '#ffffffaa', align: 'center', lineSpacing: 6,
+    const help = this.add.text(W / 2, 672, this.helpText(), {
+      fontFamily: FONT, fontSize: platform() === 'console' ? '19px' : '15px', color: '#ffffffaa', align: 'center', lineSpacing: 6,
     }).setOrigin(0.5);
-    const platBtn = button(this, W / 2 + 118, 510, 228, 50, '', () => {
-      setPlatform(nextPlatform(platform()));
-      platLabel();
-    }, { size: 16, fill: 0x9ad8ff });
-    const platLabel = () => {
-      platBtn.setLabel(`Граю на: ${PLATFORM_NAMES[platform()]}`);
-      movesBtn.setLabel(`Прийоми і комбо (${prompt('moves')})`);
-      help.setText(this.helpText()).setFontSize(platform() === 'console' ? 19 : 15);
-    };
-    const soundBtn = button(this, W - 68, 52, 64, 56, '', () => {
-      sfx.setMuted(!sfx.muted);
-      soundLabel();
-    }, { size: 15, fill: 0xffe066 });
-    const soundLabel = () => soundBtn.setLabel(sfx.muted ? 'Звук\nвимк.' : 'Звук\nувімк.');
-    soundLabel();
-
     const moves = new MoveListPanel(this, () => moves.hide());
     const showMoves = () => (moves.visible ? moves.hide() : moves.show([ORDER[this.picks[0]], ORDER[this.picks[1]]]));
-    const movesBtn = button(this, W / 2 - 118, 590, 228, 50, '', showMoves, { size: 16, fill: 0x5cd6ff });
-    const lvlBtn = button(this, W / 2 + 118, 590, 228, 50, '', () => {
-      this.cpuLevel = ((this.cpuLevel % 3) + 1) as CpuLevel;
-      try {
-        localStorage.setItem(LEVEL_KEY, String(this.cpuLevel));
-      } catch {
-        // storage blocked: keep it for this session only
-      }
-      lvlLabel();
-    }, { size: 16, fill: 0xff9a6a });
-    const lvlLabel = () => lvlBtn.setLabel(`Комп'ютер: ${LEVEL_NAMES[this.cpuLevel]}`);
-    lvlLabel();
-    platLabel();
-    nav.add(dayBtn, platBtn, movesBtn, lvlBtn, soundBtn);
+    const openSettings = () => this.scene.start('settings');
+    const movesBtn = button(this, W / 2 - 118, 510, 228, 50, `Прийоми і комбо (${prompt('moves')})`, showMoves,
+      { size: 16, fill: 0x5cd6ff });
+    const setBtn = button(this, W / 2 + 118, 510, 228, 50,
+      `Налаштування (${platform() === 'console' ? PAD.select : 'O'})`, openSettings, { size: 16, fill: 0xc58cff });
+    nav.add(movesBtn, setBtn);
+    // What the settings are now, in one quiet line (the no-chores mode stands out).
+    const s = settings();
+    const summary = this.add.text(W / 2, 572, settingsSummary(s, platform(), sfx.muted), {
+      fontFamily: FONT, fontSize: '15px', color: s.day ? '#d8c8ff' : '#ffe066', align: 'center', fontStyle: s.day ? '' : 'bold',
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    summary.on('pointerup', openSettings);
 
     // Gamepad: the focus moves between the buttons, A presses, Y opens the moves, B closes them.
     let pads = -1;
@@ -176,16 +120,20 @@ export class MenuScene extends Phaser.Scene {
         if (p & (NAV_OK | NAV_BACK | NAV_Y)) moves.hide();
       } else if (p & NAV_Y) {
         showMoves();
+      } else if (p & NAV_SELECT) {
+        openSettings();
       }
       const n = padCount();
       if (n !== pads) {
         pads = n;
         help.setText(this.helpText());
       }
+      summary.setVisible(!moves.visible);
     });
 
     const off = keys().onPress((code) => {
       if (code === 'KeyP') return showMoves();
+      if (code === 'KeyO' && !moves.visible) return openSettings();
       if (moves.visible) {
         if (code === 'Escape') moves.hide();
         return;
@@ -204,7 +152,7 @@ export class MenuScene extends Phaser.Scene {
     if (platform() === 'console') {
       const n = padCount();
       return [
-        `Хрестовина — вибір  •  ${PAD.a} — натиснути  •  ${PAD.y} — прийоми  •  ${PAD.b} — назад`,
+        `Хрестовина — вибір  •  ${PAD.a} — натиснути  •  ${PAD.y} — прийоми  •  ${PAD.select} — налаштування`,
         n === 0 ? 'Геймпад не видно: натисни на ньому будь-яку кнопку'
           : n === 1 ? 'Геймпад підключено. Для гри удвох підключи другий'
           : `Підключено геймпадів: ${n}. Гравець 1 — перший, гравець 2 — другий`,
@@ -215,7 +163,7 @@ export class MenuScene extends Phaser.Scene {
     }
     return [
       'Гравець 1: WASD, J — легкий, K — сильний  •  Гравець 2: стрілки, «,» — легкий, «.» — сильний',
-      'Комбо і спецприйоми кожного бійця — кнопка «Прийоми» або P  •  1, 2, 3 — режими',
+      'Прийоми і комбо — P  •  Налаштування — O  •  1, 2, 3 — режими',
     ].join('\n');
   }
 
@@ -250,19 +198,20 @@ export class MenuScene extends Phaser.Scene {
   private cycle = (_i: number, _step: number): void => {};
 
   private online(room?: string): void {
-    const cfg: LobbyConfig = { char: ORDER[this.picks[0]], touch: this.touch, day: this.day, code: room };
+    const cfg: LobbyConfig = { char: ORDER[this.picks[0]], touch: this.touch, day: settings().day, code: room };
     this.scene.start('lobby', cfg);
   }
 
   private start(vsCpu: boolean): void {
     const c1 = ORDER[this.picks[0]];
     const c2 = ORDER[this.picks[1]];
-    if (this.day) {
-      const day: DayConfig = { c1, c2, vsCpu, touch: this.touch, cpuLevel: this.cpuLevel, seed: Date.now() & 0x7fffffff };
+    const { day: withChores, cpuLevel } = settings();
+    if (withChores) {
+      const day: DayConfig = { c1, c2, vsCpu, touch: this.touch, cpuLevel, seed: Date.now() & 0x7fffffff };
       startDay(this, day);
       return;
     }
-    const cfg: MatchConfig = { c1, c2, vsCpu, touch: this.touch, cpuLevel: this.cpuLevel };
+    const cfg: MatchConfig = { c1, c2, vsCpu, touch: this.touch, cpuLevel };
     this.scene.start('match', cfg);
   }
 }
