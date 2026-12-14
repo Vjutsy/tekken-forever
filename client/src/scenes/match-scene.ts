@@ -21,6 +21,7 @@ import { sfx } from '../view/sfx.ts';
 import { MoveListPanel } from '../view/move-list.ts';
 import { Impact } from '../view/impact.ts';
 import { ControlsHint } from '../view/controls-hint.ts';
+import { settings } from '../settings.ts';
 
 export interface MatchConfig {
   c1: string;
@@ -107,7 +108,7 @@ export class MatchScene extends Phaser.Scene {
     // Slow motion changes how fast frames tick on this device only, so it stays offline.
     this.impact = new Impact(!this.cfg.online);
     const pad = platform() === 'console';
-    this.hint = new ControlsHint(this, sim, demo ? null : touch ? 'touch'
+    this.hint = new ControlsHint(this, sim, demo || !settings().hints ? null : touch ? 'touch'
       : vsCpu || this.cfg.online ? (pad ? 'pad' : 'one') : pad ? 'pad2' : 'two');
     this.padNav = new NavRepeat();
     this.endAge = 0;
