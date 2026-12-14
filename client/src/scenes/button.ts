@@ -10,6 +10,15 @@ function textColor(fill: number): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? '#141414' : '#ffffff';
 }
 
+export interface Button {
+  container: Phaser.GameObjects.Container;
+  w: number;
+  h: number;
+  /** what a click does (also used by the gamepad focus) */
+  press: () => void;
+  setLabel: (s: string) => void;
+}
+
 /**
  * A rounded, tappable button in the design's sticker style: thick ink outline and a hard
  * shadow that the button "presses" into. Works with mouse and touch.
@@ -23,7 +32,7 @@ export function button(
   label: string,
   onClick: () => void,
   opts: { size?: number; fill?: number } = {},
-): { container: Phaser.GameObjects.Container; setLabel: (s: string) => void } {
+): Button {
   const fill = opts.fill ?? 0x2a1a4a;
   const bg = scene.add.graphics();
   const text = scene.add
@@ -45,11 +54,14 @@ export function button(
   zone.on('pointerover', () => paint(true));
   zone.on('pointerout', () => paint(false));
   zone.on('pointerdown', () => paint(true, true));
-  zone.on('pointerup', () => {
-    paint(true);
+  const press = () => {
     sfx.click();
     onClick();
+  };
+  zone.on('pointerup', () => {
+    paint(true);
+    press();
   });
   const container = scene.add.container(x, y, [bg, text, zone]);
-  return { container, setLabel: (s) => text.setText(s) };
+  return { container, w, h, press, setLabel: (s) => text.setText(s) };
 }

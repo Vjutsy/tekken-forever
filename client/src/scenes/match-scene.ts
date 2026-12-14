@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 import { MatchSim, P } from '../sim/match-sim.ts';
 import { CpuAI, type CpuLevel } from '../input/cpu-ai.ts';
 import { LocalInput } from '../input/local-input.ts';
+import { NAV_BACK, NAV_OK, NAV_SELECT, NAV_START, NavRepeat, readAllPads } from '../input/pad-nav.ts';
+import { platform, prompt } from '../input/platform.ts';
 import { keys } from '../input/keyboard.ts';
 import { TouchControls } from '../input/touch-controls.ts';
 import type { InputSource } from '../input/input-source.ts';
@@ -91,6 +93,10 @@ export class MatchScene extends Phaser.Scene {
     preloadArenaArt(this);
   }
 
+  private padNav = new NavRepeat();
+  /** display frames the result screen has been up */
+  private endAge = 0;
+
   create(): void {
     const { c1, c2, vsCpu, touch, demo } = this.cfg;
     const sim = (this.sim = new MatchSim(c1, c2, { rage: this.cfg.rage, first: this.cfg.first }));
@@ -100,7 +106,11 @@ export class MatchScene extends Phaser.Scene {
     this.touch = new TouchControls(this, touch);
     // Slow motion changes how fast frames tick on this device only, so it stays offline.
     this.impact = new Impact(!this.cfg.online);
-    this.hint = new ControlsHint(this, sim, demo ? null : touch ? 'touch' : vsCpu || this.cfg.online ? 'one' : 'two');
+    const pad = platform() === 'console';
+    this.hint = new ControlsHint(this, sim, demo ? null : touch ? 'touch'
+      : vsCpu || this.cfg.online ? (pad ? 'pad' : 'one') : pad ? 'pad2' : 'two');
+    this.padNav = new NavRepeat();
+    this.endAge = 0;
     this.flash = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0xffffff, 0).setOrigin(0, 0).setDepth(90);
 
     const k = keys();
@@ -149,8 +159,8 @@ export class MatchScene extends Phaser.Scene {
     button(this, W / 2 + 60, 150, 104, 40, 'Прийоми', () => this.toggleMoves(), { size: 17, fill: 0x5cd6ff })
       .container.setDepth(150);
     this.endPanel = this.add.container(0, 0, [
-      button(this, W / 2 - 150, 500, 260, 76, this.cfg.day ? 'Новий день (J / Enter)' : 'Реванш (J / Enter)', () => this.rematch(), { fill: 0xffe066 }).container,
-      button(this, W / 2 + 150, 500, 260, 76, 'Меню (Esc)', () => this.toMenu()).container,
+      button(this, W / 2 - 150, 500, 260, 76, `${this.cfg.day ? 'Новий день' : 'Реванш'} (${prompt('ok')})`, () => this.rematch(), { fill: 0xffe066 }).container,
+      button(this, W / 2 + 150, 500, 260, 76, `Меню (${prompt('back')})`, () => this.toMenu()).container,
     ]).setDepth(150).setVisible(false);
 
     const off = k.onPress((code) => {
@@ -255,7 +265,30 @@ export class MatchScene extends Phaser.Scene {
     this.impact.tick();
   }
 
+  /**
+   * Gamepad outside the fight controls: Start opens the move list (pauses offline), Select
+   * leaves to the menu, and on the result screen A = rematch, B = menu. With the move list
+   * open, A or B close it.
+   */
+  private padActions(): void {
+    const p = this.padNav.step(readAllPads());
+    if (!p || this.cfg.demo) return;
+    if (p & NAV_SELECT) return this.toMenu();
+    if (p & NAV_START) return this.toggleMoves();
+    if (this.moves.visible) {
+      if (p & (NAV_OK | NAV_BACK)) this.toggleMoves();
+      return;
+    }
+    // a short wait, so buttons mashed during the KO don't press the result screen
+    if (this.endAge > 45) {
+      if (p & NAV_OK) this.rematch();
+      else if (p & NAV_BACK) this.toMenu();
+    }
+  }
+
   override update(_time: number, delta: number): void {
+    this.endAge = this.sim.phase === P.MATCH_END || this.peerGone ? this.endAge + 1 : 0;
+    this.padActions();
     if (!this.paused) {
       // Fixed 60 Hz steps, independent of the display refresh rate.
       this.acc += Math.min(delta, 250);
