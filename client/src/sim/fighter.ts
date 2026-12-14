@@ -7,6 +7,8 @@ import { getDef, type FighterDef, type MoveDef } from './fighter-defs.ts';
 export const S = {
   IDLE: 0, WALK_F: 1, WALK_B: 2, CROUCH: 3, PREJUMP: 4, JUMP: 5, ATTACK: 6, LAND: 7,
   HITSTUN: 8, BLOCKSTUN: 9, AIR_HIT: 10, KNOCKDOWN: 11, THROWING: 12, THROWN: 13, KO: 14, WIN: 15,
+  /** finisher: the loser stands woozy, the winner performs it, the loser gets turned into something silly */
+  DIZZY: 16, FINISHING: 17, FINISHED: 18,
 } as const;
 export type FighterState = (typeof S)[keyof typeof S];
 

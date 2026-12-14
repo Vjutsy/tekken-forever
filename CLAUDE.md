@@ -48,6 +48,9 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
    `commands` (6L/4L starters), `follow` on a move (button + direction → next move, on contact,
    checked before `chain`), `combos` (named strings: move list, CPU, announcer `string` event).
    `tests/combos.test.ts` checks every string is reachable and lands in full.
+   Finishers (comic, bloodless): the match-deciding KO (not a timeout) goes to phase `FINISH_ME`;
+   the loser stands up `DIZZY`, only the winner's input counts, and `def.finisher` (numpad seq + button)
+   starts `FINISHING` / `FINISHED`. Effects are drawn by the view only (`fighter-view.ts`).
 7. Hurtboxes: the body (`hurtbox`) plus, from the first active frame to the end of recovery, the
    attacking limb (`limbBox` = the move's box), so whiffed pokes can be hit. Hits test `touches()`.
 8. `src/sim` uses erasable TypeScript only (no enums, no parameter properties), so the
@@ -58,6 +61,11 @@ URL flags: `?demo=1` starts CPU vs CPU (`&p1=zix&p2=glorp&touch=1`).
 (The owner removed the schedule / fight-hour step and hour buffs on 2026-12-09: it got in the way.
 Don't bring it back unless asked; it is in git history.)
 
+0. **Face-off** (`scenes/face-off-timeline.ts` timing, `view/face-off-view.ts` drawing): ~3.7 s quarrel
+   before the first chore (glare, steam, shaking fists, red faces via `FighterView.anger`). Skippable
+   locally (J / Enter / tap / pad A), never online (each side times its own chores).
+   The chores' top bar shows live rage (`liveRage` in `sim/chores.ts`): banked from
+   finished chores + the current chore's share growing with progress.
 1. **Chores** (`sim/chores.ts`): 3 random of the owner's 4 (dishes, sweep, papers, plants), both players race on the same seed.
    Art: `src/assets/chores/*.svg` from the design canvas (layers bg, back, frame fN, front; viewBox
    -190 -240 420 260), stacked by `view/chore-view.ts`; the design thread can regenerate them.

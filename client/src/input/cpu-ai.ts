@@ -76,6 +76,7 @@ export class CpuAI implements InputSource {
 
   read(): number {
     const sim = this.sim;
+    if (sim.phase === P.FINISH_ME) return this.finish();
     if (sim.phase !== P.FIGHT) {
       this.queue.length = 0;
       return 0;
@@ -97,6 +98,19 @@ export class CpuAI implements InputSource {
     }
     this.cooldown = this.t.think;
     this.decide(me, op, fwd, back, dist);
+    return this.next();
+  }
+
+  /** «ДОБИВАЙ!»: the winning CPU does its finisher (with a little pause for drama). */
+  private finish(): number {
+    if (this.queue.length > 0) return this.next();
+    const sim = this.sim;
+    const me = sim.f[this.meIdx];
+    const op = sim.f[1 - this.meIdx];
+    if (sim.round_winner !== this.meIdx || op.state !== S.DIZZY || !me.isActionable()) return 0;
+    const fin = me.def.finisher;
+    this.set(0, 20, false);
+    this.motion(fin.seq.slice(), fin.btn, op.x > me.x ? RIGHT : LEFT);
     return this.next();
   }
 

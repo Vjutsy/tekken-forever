@@ -3,7 +3,7 @@
 // Floats are fine here: the view never feeds back into the sim.
 import Phaser from 'phaser';
 import {
-  INK, OUTLINE, Pen, add, angle, clampf, darken, dist, fromAngle, lerp, lighten, mul, norm, scale, sub, v, type V,
+  INK, OUTLINE, Pen, add, mix, angle, clampf, darken, dist, fromAngle, lerp, lighten, mul, norm, scale, sub, v, type V,
 } from './draw.ts';
 
 export interface Palette {
@@ -20,7 +20,7 @@ export const PALETTES: Record<string, Palette> = {
   bzyk: { body: 0xffd23a, dark: 0x2b2540, accent: 0x2fc9b4, eye: 0xff4d6d },
 };
 
-export type Eyes = 'open' | 'squint' | 'x';
+export type Eyes = 'open' | 'squint' | 'x' | 'angry';
 export type Mouth = 'neutral' | 'yell' | 'ouch' | 'grin';
 
 export interface Pose {
@@ -61,14 +61,17 @@ export class FighterPainter {
   private readonly pen: Pen;
   /** animation clock in frames (wobbles, blinks, flames) */
   private t = 0;
+  /** 0..1: angry faces go red (the quarrel before the chores) */
+  private anger = 0;
 
   constructor(private readonly g: Phaser.GameObjects.Graphics) {
     this.pen = new Pen(g);
   }
 
   /** Draws `charId` in `pose` at the Graphics' origin (feet at 0, facing right, y up is negative). */
-  draw(charId: string, pose: Pose, flash: number, t: number): void {
+  draw(charId: string, pose: Pose, flash: number, t: number, anger = 0): void {
     this.t = t;
+    this.anger = anger;
     const pal = PALETTES[charId] ?? PALETTES.glorp;
     const g = this.g;
     g.save();
@@ -79,6 +82,11 @@ export class FighterPainter {
     else if (charId === 'bzyk') this.drawBzyk(pal, pose, flash);
     else this.drawGlorp(pal, pose, flash);
     g.restore();
+  }
+
+  /** Angry faces go red. */
+  private tint(c: number): number {
+    return this.anger > 0 ? mix(c, 0xff3a2a, 0.45 * this.anger) : c;
   }
 
   // ------------------------------------------------------------ rig helpers
@@ -131,6 +139,15 @@ export class FighterPainter {
       pen.line(add(c, v(-r * 0.5, r * 0.5)), add(c, v(r * 0.5, -r * 0.5)), INK, 3);
       return;
     }
+    if (kind === 'angry') {
+      pen.oCircle(c, r, eyeCol, 3);
+      pen.circle(add(c, v(r * 0.38, r * 0.12)), r * 0.42, INK);
+      // a heavy brow that slopes down toward the opponent (characters face +x)
+      this.g.fillStyle(INK, 1).beginPath();
+      this.g.moveTo(c.x - r * 1.05, c.y - r * 1.05).lineTo(c.x + r * 1.05, c.y - r * 0.2)
+        .lineTo(c.x + r * 1.05, c.y - r * 1.2).lineTo(c.x - r * 1.05, c.y - r * 1.2).closePath().fillPath();
+      return;
+    }
     if (kind === 'squint') {
       pen.oCircle(c, r, lid ?? eyeCol, 3);
       pen.line(add(c, v(-r * 0.8, 0)), add(c, v(r * 0.8, 0)), INK, 4);
@@ -176,8 +193,8 @@ export class FighterPainter {
     const pen = this.pen;
     const t = this.t;
     const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
+    const body = this.tint(mul(pal.body, flash));
+    const dark = this.tint(mul(pal.dark, flash));
     const hipY = -40 * sq;
     // back limbs
     const fb = this.limb(v(-12, hipY), p.foot_b, 26, 24, 1, 16, dark);
@@ -225,8 +242,8 @@ export class FighterPainter {
     const pen = this.pen;
     const t = this.t;
     const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
+    const body = this.tint(mul(pal.body, flash));
+    const dark = this.tint(mul(pal.dark, flash));
     const accent = mul(pal.accent, flash);
     const hipY = -55 * sq;
     const fb = this.limb(v(-8, hipY), p.foot_b, 32, 30, 1, 9, dark);
@@ -287,8 +304,8 @@ export class FighterPainter {
     const pen = this.pen;
     const t = this.t;
     const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
+    const body = this.tint(mul(pal.body, flash));
+    const dark = this.tint(mul(pal.dark, flash));
     const cap = mul(pal.accent, flash);
     const root = mul(0xa8794a, flash);
     const hipY = -22 * sq;
@@ -372,8 +389,8 @@ export class FighterPainter {
     const pen = this.pen;
     const t = this.t;
     const sq = p.squash;
-    const body = mul(pal.body, flash);
-    const dark = mul(pal.dark, flash);
+    const body = this.tint(mul(pal.body, flash));
+    const dark = this.tint(mul(pal.dark, flash));
     const accent = mul(pal.accent, flash);
     const hipY = -52 * sq;
     // wings behind everything: a fast flutter
