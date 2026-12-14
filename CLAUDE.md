@@ -3,6 +3,10 @@
 Original 2D arcade fighter (1v1, online across devices) with comic alien weirdos.
 Title chosen by the owner (a parody name). No characters, names or art from existing shows or games.
 
+Project vision, the owner's decisions, game design, art direction and roadmap live in `docs/`
+(start at `docs/README.md`, in Ukrainian). Read it before changing gameplay; record new owner
+decisions in `docs/decisions.md`.
+
 The owner reviews and merges every PR. They write in Ukrainian: PR descriptions,
 README and in-game text are in Ukrainian; code, comments and this file in English.
 
@@ -138,6 +142,7 @@ Don't bring it back unless asked; it is in git history.)
 - [x] Lobby client screen (create / join by code), online day and fight over the server relay
 - [x] Rollback netcode (input delay 2 frames, predict, rewind with saveState/loadState)
 - [ ] WebRTC data channel (direct connection, server relay as fallback)
-- [ ] Hosted on Render's free tier (render.yaml ready; owner connects the repo in Render)
+- [x] Hosted on Render's free tier (tekken-forever.onrender.com, Blueprint on main)
 - [x] GitHub Pages workflow (owner enables Settings → Pages → Source: GitHub Actions)
-- [ ] Real art (skeletal cutout animation), sounds, stage
+- [x] Comic finishers for all fighters, quarrel before the chores, live rage meter
+- [ ] Real art (skeletal cutout animation), sounds, more stages (next steps: `docs/roadmap.md`)
