@@ -19,6 +19,10 @@ export class FighterView {
   private readonly pen: Pen;
   /** Draw somewhere else than the sim position (menu portraits): feet at (x, y), scaled. */
   at: { x: number; y: number; s: number; facing: number } | null = null;
+  /** 0..1, cutscenes only (the quarrel before the chores): frown, red face, shaking fists. */
+  anger = 0;
+  /** open-mouth shout while angry */
+  yell = false;
 
   constructor(scene: Phaser.Scene, private sim: MatchSim, private readonly idx: number) {
     this.shadow = scene.add.graphics();
@@ -50,7 +54,7 @@ export class FighterView {
     const op = this.sim.f[1 - this.idx];
     const shrink = !this.at && me.state === S.FINISHED && op.charId === 'zix' ? 1 - 0.62 * clampf((me.sf - 20) / 60, 0, 1) : 1;
     if (shrink < 1) g.setScale(me.facing * shrink, shrink);
-    this.painter.draw(me.charId, pose, flash, this.sim.frame);
+    this.painter.draw(me.charId, pose, flash, this.sim.frame, this.anger);
     if (this.at) return;
     if (me.state === S.DIZZY) this.drawDizzyStars();
     if (me.state === S.FINISHED) {
@@ -179,6 +183,11 @@ export class FighterView {
     this.sim = sim;
   }
 
+  destroy(): void {
+    this.g.destroy();
+    this.shadow.destroy();
+  }
+
   setDepth(d: number): void {
     this.shadow.setDepth(d - 1);
     this.g.setDepth(d);
@@ -304,7 +313,20 @@ export class FighterView {
         p.bob = Math.sin(t * 0.3) * 2;
         break;
     }
+    if (this.anger > 0 && me.state === S.IDLE) this.angryPose(p, t);
     return p;
+  }
+
+  /** Glaring at the opponent: brows down, fists up and shaking, the whole body trembling. */
+  private angryPose(p: Pose, t: number): void {
+    const a = this.anger;
+    p.eyes = 'angry';
+    p.mouth = this.yell ? 'yell' : a > 0.5 ? 'grin' : 'neutral';
+    const shake = Math.sin(t * 1.9) * 7 * a;
+    p.hand_f = lerp(p.hand_f, v(52, -150 + shake), a);
+    p.hand_b = lerp(p.hand_b, v(30, -140 - shake), a);
+    p.lean = 6 * a + Math.sin(t * 2.3) * 2.5 * a;
+    p.squash = p.squash * (1 - 0.06 * a + Math.sin(t * 0.9) * 0.03 * a);
   }
 
   private attackPose(me: Fighter, p: Pose): void {

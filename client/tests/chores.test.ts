@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHORE_IDS, CHORE_LIMIT, CHORES_PER_MATCH, Dishes, Sweep, Papers, Plants,
-  ChoreRace, RUSH_FRAMES, choreRage, choresResult, cpuChoreFrames, makeChore, pickChores, type Chore,
+  ChoreRace, RUSH_FRAMES, choreRage, choresResult, cpuChoreFrames, liveRage, makeChore, pickChores, type Chore,
 } from '../src/sim/chores.ts';
 import { H, L, LEFT, RIGHT } from '../src/sim/input-bits.ts';
 import { RAGE_MAX } from '../src/sim/match-sim.ts';
@@ -118,6 +118,37 @@ describe('chores → rage', () => {
     expect(r.first).toBe(0);
     expect(choresResult([[300, 300]]).first).toBe(-1);
     expect(choresResult([[500, 300], [300, 400]]).first).toBe(1);
+  });
+
+  it('live rage: banked from finished chores, the current one grows with progress', () => {
+    expect(liveRage([], [0, 0])).toEqual({ banked: [0, 0], pending: [0, 0] });
+    const half = liveRage([], [500, 250]);
+    expect(half.banked).toEqual([0, 0]);
+    expect(half.pending).toEqual([Math.trunc(share / 2), Math.trunc(share / 4)]);
+    // finished chores are banked exactly as the summary will count them
+    const times = [[300, 600], [400, 400]] as const;
+    const live = liveRage(times, [1000, 0]);
+    expect(live.banked).toEqual(choresResult(times).rage);
+    expect(live.pending).toEqual([share, 0]);
+    // never past full rage, progress is clamped
+    expect(liveRage([[1, null], [1, null], [1, null]], [2000, -5]).pending).toEqual([RAGE_MAX - share * 3, 0]);
+  });
+
+  it('live rage grows frame by frame while a player works, and only ever up', () => {
+    const r = new ChoreRace('dishes', 4);
+    const bot = new ChoreBot(3, 2);
+    let last = -1;
+    let grew = 0;
+    while (!r.c[0].done) {
+      r.step(bot.read(r.c[0]), 0);
+      const now = liveRage([], [r.c[0].progress(), r.c[1].progress()]).pending[0];
+      expect(now).toBeGreaterThanOrEqual(last);
+      if (now > last) grew += 1;
+      last = now;
+      expect(Number.isInteger(now)).toBe(true);
+    }
+    expect(grew).toBeGreaterThan(3);
+    expect(last).toBe(share);
   });
 });
 
