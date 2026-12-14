@@ -144,6 +144,9 @@ class Sfx {
       case 'throw': return this.boing();
       case 'tech': return this.block();
       case 'ko': return this.ko();
+      case 'finish_him': return this.bell();
+      case 'finisher_start': return this.zap();
+      case 'finisher': return this.fanfare();
       case 'fight': return this.bell();
       case 'round_start': return this.bell();
       case 'match_end': return this.fanfare();
