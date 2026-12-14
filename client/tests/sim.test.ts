@@ -242,7 +242,7 @@ describe('rounds', () => {
 
 describe('CPU', () => {
   it('two CPUs finish a whole match without errors', () => {
-    for (const [c1, c2] of [['glorp', 'zix'], ['zix', 'glorp'], ['zix', 'zix']]) {
+    for (const [c1, c2] of [['glorp', 'zix'], ['zix', 'glorp'], ['zix', 'zix'], ['fungo', 'bzyk'], ['bzyk', 'glorp'], ['zix', 'fungo']]) {
       const sim = new MatchSim(c1, c2);
       const a = new CpuAI(sim, 0, 1);
       const b = new CpuAI(sim, 1, 2);

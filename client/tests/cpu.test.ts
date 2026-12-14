@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CpuAI, type CpuLevel } from '../src/input/cpu-ai.ts';
 import { DOWN, H, L, LEFT, RIGHT, UP } from '../src/sim/input-bits.ts';
 import { MatchSim, P } from '../src/sim/match-sim.ts';
+import { ORDER } from '../src/sim/fighter-defs.ts';
 
 type Src = { read(): number };
 const MAX_FRAMES = 60 * 60 * 10;
@@ -38,7 +39,7 @@ function wins(c: string, p0: (sim: MatchSim, s: number) => Src, level: CpuLevel,
 }
 
 describe('CPU levels', () => {
-  for (const c of ['glorp', 'zix']) {
+  for (const c of ORDER) {
     it(`${c}: hard beats easy`, () => {
       expect(wins(c, (sim, s) => new CpuAI(sim, 0, s, 1), 3, 10)).toBeGreaterThanOrEqual(9);
     });

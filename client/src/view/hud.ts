@@ -177,6 +177,30 @@ export class Hud {
       g.strokePath();
       g.fillStyle(0xb8c0cc, 1).fillRect(x - 40, y + 20, 80, 8);
       g.lineStyle(3, 0x141414, 1).strokeRect(x - 40, y + 20, 80, 8);
+    } else if (id === 'fungo') {
+      // pale stem face with round glasses under a red spotted cap
+      g.fillStyle(0xf3e3c3, 1).fillCircle(x, y + 30, 30);
+      for (const k of [-1, 1]) {
+        const ex = x + (6 + k * 11) * dir;
+        g.fillStyle(0xffffff, 1).fillCircle(ex, y + 14, 6);
+        g.fillStyle(0x141414, 1).fillCircle(ex + 2 * dir, y + 15, 3);
+        g.lineStyle(3, 0x141414, 1).strokeCircle(ex, y + 14, 9);
+      }
+      g.fillStyle(0x141414, 1).slice(x, y + 4, 44, Math.PI, 0, false).fillPath();
+      g.fillStyle(0xe8412e, 1).slice(x, y + 2, 40, Math.PI, 0, false).fillPath();
+      for (const [sx, sy, r] of [[-20, -10, 6], [4, -26, 7], [22, -8, 5]]) g.fillStyle(0xfff6e6, 1).fillCircle(x + sx * dir, y + sy, r);
+    } else if (id === 'bzyk') {
+      // two big red compound eyes and a teal courier cap
+      for (const k of [-1, 1]) {
+        const ex = x + (4 + k * 13) * dir;
+        g.fillStyle(0xff4d6d, 1).fillCircle(ex, y + 8, 12);
+        g.lineStyle(3, 0x141414, 1).strokeCircle(ex, y + 8, 12);
+        g.fillStyle(0xffffff, 1).fillCircle(ex - 4, y + 3, 3);
+      }
+      g.fillStyle(0x141414, 1).slice(x, y - 6, 30, Math.PI, 0, false).fillPath();
+      g.fillStyle(0x2fc9b4, 1).slice(x, y - 8, 26, Math.PI, 0, false).fillPath();
+      g.fillStyle(0x23a08f, 1).fillRect(x + (dir > 0 ? 8 : -40), y - 11, 32, 6);
+      g.lineStyle(3, 0x141414, 1).strokeRect(x + (dir > 0 ? 8 : -40), y - 11, 32, 6);
     } else {
       g.lineStyle(12, 0x141414, 1).lineBetween(x + 4 * dir, y + 10, x + 8 * dir, y - 10);
       g.lineStyle(6, col, 1).lineBetween(x + 4 * dir, y + 10, x + 8 * dir, y - 10);

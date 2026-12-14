@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { CHORE_INFO, type ChoreId } from '../sim/chores.ts';
 import { FONT } from './theme.ts';
 import { CHORE_FRAMES, CHORE_LAYERS, PANEL_W } from './chore-view.ts';
+import { choreKey } from './chore-fighter-art.ts';
 
 const INK = 0x141414;
 const WORD: Record<ChoreId, string> = { dishes: 'ТРИ!', sweep: 'МЕТИ!', papers: 'ЛЯП!', plants: 'ЛИЙ!' };
@@ -82,7 +83,7 @@ export class ChoreTutorial {
     this.demo = [];
     // the fighter doing the chore: the chore's own SVG layers, scaled into the demo box
     const s = DEMO.w / PANEL_W;
-    const key = (l: string) => `${id}-${fighter}-${l}`;
+    const key = (l: string) => choreKey(id, fighter, l);
     const img = (k: string) => this.scene.textures.exists(k)
       ? this.scene.add.image(DEMO.x, DEMO.y + DEMO.h - 4, k).setOrigin(0, 1).setScale(s).setDepth(41)
         .setCrop(...demoCrop(this.scene.textures.getFrame(k), s))
