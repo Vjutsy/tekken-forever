@@ -1,0 +1,124 @@
+{
+ "viewBox": "-190 -240 420 260",
+ "units": "viewBox units, floor at y=0, fighter origin at x=0, facing right",
+ "layer_order": [
+  "bg",
+  "back",
+  "frame (one at a time)",
+  "fx",
+  "front"
+ ],
+ "css_animations": ".fr{opacity:0}\n@keyframes fr2{0%,50.5%{opacity:1}50.6%,100%{opacity:0}}\n@keyframes fr4{0%,25.5%{opacity:1}25.6%,100%{opacity:0}}\n@keyframes bub{0%{transform:translateY(0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translateY(-70px) scale(1.2);opacity:0}}\n@keyframes drop{0%{transform:translateY(0);opacity:1}90%{opacity:1}100%{transform:translateY(70px);opacity:0}}\n@keyframes grow{0%{transform:scale(.55)}80%{transform:scale(1.08)}100%{transform:scale(1)}}\n@keyframes shrink{0%{transform:scale(1)}100%{transform:scale(.2)}}\n@keyframes puff{0%{transform:translate(0,0) scale(.5);opacity:.9}100%{transform:translate(40px,-40px) scale(1.6);opacity:0}}\n@keyframes fill{0%{width:8%}100%{width:96%}}\n@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}\n.anim{transform-box:fill-box;transform-origin:center bottom}",
+ "chores": {
+  "dishes-glorp": {
+   "name": "Помити миску",
+   "control": "Чергуй легкий і сильний удар, щоб терти",
+   "bg": "dishes-glorp-bg.svg",
+   "back": "dishes-glorp-back.svg",
+   "fx": "dishes-glorp-fx.svg",
+   "front": "dishes-glorp-front.svg",
+   "frames": [
+    "dishes-glorp-f1.svg",
+    "dishes-glorp-f2.svg",
+    "dishes-glorp-f3.svg",
+    "dishes-glorp-f4.svg"
+   ],
+   "frame_ms": 125,
+   "preview": "dishes-glorp-preview.svg"
+  },
+  "dishes-zix": {
+   "name": "Помити миску",
+   "control": "Чергуй легкий і сильний удар, щоб терти",
+   "bg": "dishes-zix-bg.svg",
+   "back": "dishes-zix-back.svg",
+   "fx": "dishes-zix-fx.svg",
+   "front": "dishes-zix-front.svg",
+   "frames": [
+    "dishes-zix-f1.svg",
+    "dishes-zix-f2.svg",
+    "dishes-zix-f3.svg",
+    "dishes-zix-f4.svg"
+   ],
+   "frame_ms": 125,
+   "preview": "dishes-zix-preview.svg"
+  },
+  "sweep-glorp": {
+   "name": "Підмести підлогу",
+   "control": "Чергуй ← і →, щоб махати віником",
+   "bg": "sweep-glorp-bg.svg",
+   "fx": "sweep-glorp-fx.svg",
+   "frames": [
+    "sweep-glorp-f1.svg",
+    "sweep-glorp-f2.svg",
+    "sweep-glorp-f3.svg",
+    "sweep-glorp-f4.svg"
+   ],
+   "frame_ms": 150,
+   "preview": "sweep-glorp-preview.svg"
+  },
+  "sweep-zix": {
+   "name": "Підмести підлогу",
+   "control": "Чергуй ← і →, щоб махати віником",
+   "bg": "sweep-zix-bg.svg",
+   "fx": "sweep-zix-fx.svg",
+   "frames": [
+    "sweep-zix-f1.svg",
+    "sweep-zix-f2.svg",
+    "sweep-zix-f3.svg",
+    "sweep-zix-f4.svg"
+   ],
+   "frame_ms": 150,
+   "preview": "sweep-zix-preview.svg"
+  },
+  "papers-glorp": {
+   "name": "Розібрати папірці",
+   "control": "Тисни легкий удар, коли печатка над аркушем",
+   "bg": "papers-glorp-bg.svg",
+   "back": "papers-glorp-back.svg",
+   "front": "papers-glorp-front.svg",
+   "frames": [
+    "papers-glorp-f1.svg",
+    "papers-glorp-f2.svg"
+   ],
+   "frame_ms": 350,
+   "preview": "papers-glorp-preview.svg"
+  },
+  "papers-zix": {
+   "name": "Розібрати папірці",
+   "control": "Тисни легкий удар, коли печатка над аркушем",
+   "bg": "papers-zix-bg.svg",
+   "back": "papers-zix-back.svg",
+   "front": "papers-zix-front.svg",
+   "frames": [
+    "papers-zix-f1.svg",
+    "papers-zix-f2.svg"
+   ],
+   "frame_ms": 350,
+   "preview": "papers-zix-preview.svg"
+  },
+  "plants-glorp": {
+   "name": "Полити квіти",
+   "control": "Тримай легкий удар і відпусти в зеленій зоні",
+   "bg": "plants-glorp-bg.svg",
+   "fx": "plants-glorp-fx.svg",
+   "frames": [
+    "plants-glorp-f1.svg",
+    "plants-glorp-f2.svg"
+   ],
+   "frame_ms": 450,
+   "preview": "plants-glorp-preview.svg"
+  },
+  "plants-zix": {
+   "name": "Полити квіти",
+   "control": "Тримай легкий удар і відпусти в зеленій зоні",
+   "bg": "plants-zix-bg.svg",
+   "fx": "plants-zix-fx.svg",
+   "frames": [
+    "plants-zix-f1.svg",
+    "plants-zix-f2.svg"
+   ],
+   "frame_ms": 450,
+   "preview": "plants-zix-preview.svg"
+  }
+ }
+}
