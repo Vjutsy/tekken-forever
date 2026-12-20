@@ -18,3 +18,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Production runs the server on Bun (Dockerfile): keep it working there too.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun test ./test/
+        working-directory: server

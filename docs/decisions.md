@@ -27,6 +27,10 @@
 - Онлайн іде **через наш сервер** (WebSocket-пересилання) + **rollback-неткод**; WebRTC поки не плануємо.
 - Хостинг: гра на **GitHub Pages** (https://vjutsy.github.io/tekken-forever/), лобі-сервер на
   **Render** free (https://tekken-forever.onrender.com). Репозиторій публічний.
+- **20 грудня**: ще й **власний сервер у Docker** — образ на **Bun distroless** (`oven/bun:distroless`),
+  `docker-compose.yml` і `Makefile`, порт **28417** (випадковий), без nginx і SSL.
+  Збірка на сервері має бути якнайшвидшою, тому гру і сервер збирає **GitHub Actions**, готовий образ
+  лежить у GHCR, а сервер лише завантажує його (`make deploy`). Деталі: [deploy.md](deploy.md).
 
 ## Назва
 

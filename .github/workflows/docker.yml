@@ -1,0 +1,82 @@
+# Builds everything in the cloud so the server only pulls a ready image:
+#   1. the game (client/dist) with npm/Vite
+#   2. the lobby server bundled into one file with `bun build` (ws included)
+#   3. a tiny Bun distroless image that only COPYs those files → ghcr.io/vjutsy/tekken-forever
+# On the server: `make deploy` (see docs/deploy.md).
+# Pull requests build the image but do not publish it.
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci
+      # No VITE_SERVER_URL: the game talks to the lobby on the host that served it.
+      - run: npm run build
+      - name: Bundle the server for Bun
+        run: |
+          mkdir -p out
+          bun build server/src/index.ts --target=bun --minify --outfile out/server.js
+          cp -r client/dist out/public
+      - name: Smoke test the bundle
+        run: |
+          PORT=18080 STATIC_DIR=out/public bun out/server.js &
+          sleep 1
+          curl -fsS http://127.0.0.1:18080/health
+          curl -fsS http://127.0.0.1:18080/ | grep -q '<html'
+          kill %1
+      - name: Smoke test the image (distroless, as on the server)
+        run: |
+          docker build -t tekken-forever:test .
+          docker run -d --name tf -p 18081:8080 --read-only --cap-drop ALL tekken-forever:test
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:18081/health && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:18081/ | grep -q '<html'
+          docker logs tf
+          docker rm -f tf
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short
+            type=semver,pattern={{version}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          load: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
