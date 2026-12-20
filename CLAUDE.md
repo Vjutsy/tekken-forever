@@ -95,6 +95,11 @@ Don't bring it back unless asked; it is in git history.)
   The repo is public, so `.github/workflows/pages.yml` also publishes client/dist to GitHub Pages
   (https://vjutsy.github.io/tekken-forever/) with `VITE_SERVER_URL` = repo var `SERVER_URL`,
   default `wss://tekken-forever.onrender.com`. Vite `base: './'` already works under /tekken-forever/.
+- Self-hosting: `Dockerfile` (oven/bun:distroless, only COPYs prebuilt `out/server.js` + `out/public`),
+  `docker-compose.yml` (host port 28417), `Makefile` (`make deploy` = pull + up). The image is built
+  in the cloud by `.github/workflows/docker.yml` (server bundled with `bun build --target=bun`) and pushed
+  to `ghcr.io/vjutsy/tekken-forever`; the server never compiles. CI also runs the server tests on Bun,
+  so keep `server/` working under both Node and Bun. Docs: `docs/deploy.md`.
 - `src/net/peer-msg.ts` — client↔client messages, sent through the server's `relay`. Every
   game message carries `g` (the game seed) so late packets from an earlier game are dropped.
 - Online day: each player runs only their own chore and

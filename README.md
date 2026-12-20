@@ -126,6 +126,17 @@ npm run server     # сервер кімнат: http://localhost:8080/health
 
 Безкоштовний сервер засинає, коли ніхто не грає, і прокидається приблизно за хвилину.
 
+## Власний сервер (Docker)
+
+Готовий образ (Bun distroless) збирає GitHub Actions, сервер його лише завантажує:
+
+```bash
+make deploy        # гра на http://<сервер>:28417
+make logs          # логи;  make help — усі команди
+```
+
+Докладно: [docs/deploy.md](docs/deploy.md).
+
 ## Гра на GitHub Pages
 
 Гра також викладається на **https://vjutsy.github.io/tekken-forever/** після кожного злиття в `main`

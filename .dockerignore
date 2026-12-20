@@ -1,0 +1,4 @@
+# Only the prebuilt output goes into the image.
+*
+!out/server.js
+!out/public

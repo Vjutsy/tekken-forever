@@ -10,6 +10,7 @@
 | [game-design.md](game-design.md) | Як грається день: сварка → справи → гнів → бій; бійці, комбо, добивання, меню |
 | [art-direction.md](art-direction.md) | Стиль, вибрані варіанти персонажів і арени, де лежать дизайн-полотна і SVG |
 | [roadmap.md](roadmap.md) | Що зроблено (усі PR), що далі, відкриті питання й ідеї |
+| [deploy.md](deploy.md) | Власний сервер: Docker (Bun distroless), compose, Makefile, порт 28417 |
 | [how-to-continue.md](how-to-continue.md) | Як працювати далі: запуск, тести, PR, хостинг, як ставити завдання AI |
 | [plan/questionnaire.html](plan/questionnaire.html) | Стартова анкета (відкривається в браузері) |
 | [plan/answers.json](plan/answers.json) | Відповіді власниці в анкеті |

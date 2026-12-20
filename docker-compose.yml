@@ -1,0 +1,24 @@
+# Tekken Forever on your own server: one container (Bun, distroless) serves the game
+# and the online lobby. The image is prebuilt in GitHub Actions, the server only pulls it.
+#   make deploy   — pull the latest image and (re)start
+# Open http://<server>:28417 (HOST_PORT). No nginx, no SSL: plain HTTP / ws://.
+services:
+  tekken-forever:
+    image: ${IMAGE:-ghcr.io/vjutsy/tekken-forever:latest}
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-28417}:8080"
+    environment:
+      # Comma-separated list of allowed page origins for the lobby; empty = any.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

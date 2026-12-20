@@ -48,6 +48,8 @@ GitHub Actions запускає тести на кожен PR; після зли
   Адреса сервера для онлайну — змінна репозиторію `SERVER_URL` (за замовчуванням `wss://tekken-forever.onrender.com`).
 - **Render**: `render.yaml` (Blueprint «tekken forever», гілка `main`) — один безкоштовний вебсервіс:
   лобі + сама гра. Вхід у Render — через Google-акаунт власниці.
+- **Власний сервер (Docker)**: `.github/workflows/docker.yml` збирає образ Bun distroless і кладе в
+  `ghcr.io/vjutsy/tekken-forever`; на сервері `make deploy`, порт 28417. Див. [deploy.md](deploy.md).
 
 ## Де ще лежали матеріали
 
